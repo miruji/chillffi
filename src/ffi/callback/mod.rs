@@ -8,9 +8,9 @@ mod error;
 pub use error::CallError;
 // =================================================================================================
 mod envelope;
-pub(crate) use envelope::Envelope;
+pub(super) use envelope::Envelope;
 // =================================================================================================
-#[cfg(test)]
+#[cfg(all(test, feature = "autoInit"))]
 mod tests;
 // =================================================================================================
 use crate::ffi::callback::addressing::resolveRelative;

@@ -1,7 +1,8 @@
-use crate::ffi::callback::decode;
 use crate::ffi::callback::ErasedCallable;
+use crate::ffi::callback::decode;
 use crate::ffi::errors::FFIError;
 use crate::ffi::types::{Type, Value};
+use crate::platform::low;
 use crate::zygote::FFIRequest;
 use fxhash::FxHashMap;
 use libffi::middle::Closure;
@@ -14,7 +15,6 @@ use std::any::Any;
 use std::cell::Cell;
 use std::ffi::c_void;
 use std::sync::OnceLock;
-use crate::platform::low;
 // =================================================================================================
 
 /// Callback registry inside the clone (not parent).

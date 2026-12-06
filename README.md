@@ -8,10 +8,10 @@
 [![Contributing](https://img.shields.io/badge/Contributing-Guidelines-blueviolet.svg)](CONTRIBUTING.md)
 [![Security](https://img.shields.io/badge/Security-Policy-slategray.svg)](SECURITY.md)
 
-`chillffi` allows dynamically loading **C ABI-compatible libraries** 
-and calling their functions at runtime, **isolating each FFI call in a separate process**.
-If third-party native code crashes or corrupts memory, 
-the failure is contained within the isolated process, 
+`chillffi` allows dynamically loading `C ABI-compatible libraries`
+and calling their functions at runtime, `isolating each FFI call in a separate process`.
+If third-party native code crashes or corrupts memory,
+the failure is contained within the isolated process,
 keeping your main Rust application running.
 
 ---
@@ -49,6 +49,15 @@ Examples are taken from the [examples](examples) folder.
 The tests there are divided by features, and inside there are different usage variations.
 
 You can also run them via `cargo run --example <name>`.
+
+> [!IMPORTANT]
+>
+> Examples and tests require the default functions (`autoInit`): the `#[ctor]` entry point
+> starts Main Zygote before the call to `main()`, so they do not require any additional explicit setup.
+>
+> The `--no-default-features` flag is not intended for them — it exists for manual hosts
+> without their own `main()` function (`cdylib`: `python`, `node`, etc.), in which the host itself
+> registers the zygote launcher using two public commands (`setZygoteCommand` + `runAsZygoteNamed`).
 
 ---
 
@@ -143,7 +152,7 @@ and the libraries are not built, and the code does not work.
 
 This is all because FFI requires a manual bridge and it is not always possible to make one.
 
-**chillffi** works on a different principle - you can write any FFI code inside isolated blocks.
+`chillffi` works on a different principle - you can write any FFI code inside isolated blocks.
 Because FFI should not be scattered throughout your code - this is an unsafe approach.
 Therefore, we write it in isolation and preferably briefly, only when necessary.
 
@@ -196,13 +205,31 @@ This is also different from the WASM approach - because we preserve a true nativ
 
 ---
 
+### 🌐 Porting to Other Languages
+
+The `chillffi` API can be ported to other programming languages.
+
+The `Lazy zygote` and `Scope retain` mechanisms also make it possible to port to interpreted languages.
+
+- [RTS](https://github.com/rts-lang/rts) uses `chillffi` as its main mechanism for working with FFI;
+  it is one of the core parts inside the language.
+
+- [chillffi-py](https://github.com/rts-lang/chillffi-py) uses all the capabilities of `chillffi`
+  in Python, implementing this via PyO3 and Maturin.
+
+- A `chillffi-c` implementation is planned for the future, so this crate does not implement `cdylib`.
+
+You can also make your own ports when needed, it is not difficult.
+
+---
+
 ### 📄 License
 
 The source code is distributed under the [FCL](LICENSE.md) license.
 This is a custom license of the [RTS](https://github.com/rts-lang/rts) programming language.
 
-In addition, **chillffi** is distributed under this license because the source code was
-originally taken from the **RTS** language itself. Therefore, **chillffi** inherits this license.
+In addition, `chillffi` is distributed under this license because the source code was
+originally taken from the `RTS` language itself. Therefore, `chillffi` inherits this license.
 
 For a more accurate understanding, you should familiarize yourself with the text of the license.
 

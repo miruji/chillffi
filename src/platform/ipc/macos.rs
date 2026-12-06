@@ -21,14 +21,11 @@ use super::{
 use crate::platform::low;
 use crate::worker::executeFFI;
 use crate::worker::{takeLastErrno, takeLastOsError};
-use crate::zygote::ZygoteFlag;
 use fxhash::FxHashMap;
 use ipc_channel::ipc::{self, IpcOneShotServer, IpcReceiver, IpcSender};
 use libloading::Library;
 use serde::{Deserialize, Serialize};
-use std::env;
 use std::io;
-use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 // =================================================================================================
 
@@ -163,18 +160,15 @@ impl TransportTrait for Transport
     ) = IpcOneShotServer::new().map_err(io::Error::other)?;
 
     //
-    let currentExe: PathBuf = env::current_exe()?;
-    // todo Might fail if the path to the executable file
-    //  is too long or there are no permissions?
-    let process: Child = Command::new(currentExe)
-      .arg(ZygoteFlag)
+    let mut command: Command = crate::zygote::zygoteCommand()?;
+    let process: Child = command
       .arg(&serverName)
       .stdin(Stdio::null())
       .stdout(Stdio::inherit())
       .stderr(Stdio::inherit())
       .spawn()?;
 
-    // Zygote connects, sends BootstrapToRuntime { commandTx, replyRx }.
+    // Zygote connects, sends `BootstrapToRuntime { commandTx, replyRx }`.
     let (_rx, bootstrap): (
       IpcReceiver<BootstrapToRuntime>,
       BootstrapToRuntime

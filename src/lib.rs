@@ -176,6 +176,7 @@ mod examplesPlatform
 
 mod worker;
 mod zygote;
+pub use zygote::{setZygoteCommand, runAsZygoteNamed};
 mod platform;
 pub mod ffi;
 pub mod pathResolver;
@@ -183,45 +184,7 @@ pub mod errnoPolicy;
 
 // =================================================================================================
 
-use std::{env};
-use crate::zygote::{initZygote, runAsZygote, ZygoteFlag};
-#[cfg(windows)]
-use crate::platform::ipc::windows::CloneFlag;
-#[cfg(windows)]
-use crate::zygote::{runAsClone};
-
-// =================================================================================================
-
-/// Single entry point for zygote initialization in any binary (including tests).
-/// Checks whether the process is running as a zygote; if so — switches to daemon mode,
-/// otherwise — initializes the parent side.
-#[ctor::ctor(unsafe)]
-fn zygoteEntrypoint() -> ()
-{
-  let mut args: env::ArgsOs = env::args_os();
-  args.next();
-  if let Some(arg) = args.next()
-  {
-    if arg == ZygoteFlag
-    {
-      runAsZygote();
-    }
-
-    #[cfg(windows)]
-    if arg == CloneFlag
-    {
-      runAsClone();
-    }
-  }
-
-  // Do this once to start the main zygote
-  initZygote().expect("Failed to setup zygote");
-}
-
-// =================================================================================================
-
-/// Internal items re-exported for the [`ffi!`] macro.  
-/// Not part of the public API; do not use directly.
+/// Internal items re-exported for the [`ffi!`] macro.
 #[doc(hidden)]
 pub mod __ffiInternal 
 {

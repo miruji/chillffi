@@ -14,7 +14,7 @@ pub mod low;
 /// `LibmPath`, ...). The `examples/platform/mod.rs` source is included as
 /// `crate::examplesPlatform` (see `lib.rs`); the tests reach those helpers
 /// through `crate::platform::*` for backwards compatibility.
-#[cfg(test)]
+#[cfg(all(test, feature = "autoInit"))]
 pub use crate::examplesPlatform::*;
 
 // =================================================================================================

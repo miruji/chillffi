@@ -35,9 +35,9 @@ include = [
 
 documentation = "https://docs.rs/chillffi"
 [package.metadata.docs.rs]
-# libffi-sys cannot cross-compile its C code inside the docs.rs Linux
-# Docker image. Feature `check_only` makes libffi-sys skip building C
-# entirely (build.rs returns immediately) — enough for rustdoc.
+# `libffi-sys` cannot cross-compile its C code inside the `docs.rs` Linux
+# Docker image. Feature `check_only` makes `libffi-sys` skip building C
+# entirely (`build.rs` returns immediately) — enough for rustdoc.
 features = ["docsrs"]
 targets = [
   "x86_64-unknown-linux-gnu",
@@ -79,7 +79,7 @@ incremental = true
 [target.'cfg(windows)'.build-dependencies]
 
 cc = "1.2"
-# Locates cl.exe/link.exe on Windows for build.rs; unused elsewhere.
+# Locates `cl.exe`/`link.exe` on Windows for `build.rs`; unused elsewhere.
 
 # ======================================================================================================================
 
@@ -90,8 +90,8 @@ bincode = { version = "2.0.1", features = ["serde"] }
 # and decoding of IPC messages between isolated processes.
 
 libloading = { version = "0.9.0" }
-# Used for dynamic library loading (libraryPath)
-# and obtaining pointers to functions (methodName), which are then called.
+# Used for dynamic library loading (`libraryPath`)
+# and obtaining pointers to functions (`methodName`), which are then called.
 
 libffi = { version = "5.2.0" }
 # Provides dynamic calling of C functions with arbitrary signatures
@@ -100,8 +100,8 @@ libffi = { version = "5.2.0" }
 # a call on the fly based on a type description, which is good for FFI.
 
 libc = { version = "=1.0.0-alpha.4" }
-# Process control (fork/kill/waitpid, dladdr) and the raw allocator
-# (malloc/posix_memalign/free, _aligned_malloc on Windows) behind src/sys.
+# Process control (`fork`/`kill`/`waitpid`, `dladdr`) and the raw allocator
+# (`malloc`/`posix_memalign`/`free`, `_aligned_malloc` on Windows) behind src/sys.
 # Also ENOENT and a couple of other constants used directly in tests.
 
 serde = { version = "1.0.229", features = ["derive"] }
@@ -111,35 +111,41 @@ serde_bytes = "0.11.19"
 # Compact serialization of byte buffers (raw bytes and strings)
 # without UTF-8 conversion.
 
-ctor = "1.0.13"
+ctor = { version = "1.0.13", optional = true }
 # Execution of functions at process startup for automatic initialization.
+# Only needed by the `autoInit` feature (the `#[ctor]` entrypoint).
 
 fxhash = "0.2.1"
-# Fast HashMap without additional protection against hash attacks.
+# Fast `HashMap` without additional protection against hash attacks.
 
 parking_lot = "0.13.0"
 # Fast and compact synchronization primitives without lock poisoning.
 
 bytemuck = { version = "1.25.2", features = ["derive"] }
 # Zero-cost casting of POD types. Used for static repr structures
-# (readStruct<T>) to safely reinterpret raw bytes as typed structs.
+# (`readStruct<T>`) to safely reinterpret raw bytes as typed structs.
 
 ipc-channel = {
   package = "ipc-channel-ns",
   version = "=0.23.1"
 }
 # Cross-platform IPC:
-# - Unix sockets + SCM_RIGHTS on Linux;
+# - Unix sockets + `SCM_RIGHTS` on Linux;
 # - Mach ports on macOS;
-# - named pipes on Windows.
+# - Named pipes on Windows.
 
 # ======================================================================================================================
 
 [features]
 
+default = ["autoInit"]
+
+autoInit = ["dep:ctor"]
+# Eager zygote start via `#[ctor]`; disable in `cdylib` hosts (`python`, `node`, ...).
+
 docsrs = ["libffi/check_only"]
-# Enabled only on docs.rs. Propagates to libffi-sys so it skips compiling
-# the native libffi C sources (required because docs.rs cross-compiles
+# Enabled only on `docs.rs`. Propagates to `libffi-sys` so it skips compiling
+# the native `libffi` C sources (required because `docs.rs` cross-compiles
 # without the proper C toolchains).
 
 # ======================================================================================================================
@@ -176,6 +182,13 @@ option_if_let_else = "allow"
 collapsible_if = "allow"
 too_long_first_doc_paragraph = "allow"
 len_without_is_empty = "allow"
-nursery = { level = "warn", priority = -1 } # At the very bottom
+suspicious_else_formatting = "allow"
+
+# This is a consequence of the module structure:
+# every pair consisting of `mod.rs` and a same-named sibling file
+# (`mod errnoPolicy;` inside `mod errnoPolicy`) triggers this lint.
+module_inception = "allow"
+
+nursery = { level = "warn", priority = -1 } # At the very bottom.
 
 # ======================================================================================================================

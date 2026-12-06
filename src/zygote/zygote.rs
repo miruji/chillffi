@@ -3,20 +3,23 @@
 //! Platform-neutral glue over [`ipc::Transport`]:
 //! 1. spawns the Main Zygote ([`initZygote`]),
 //! 2. on entry into the zygote process — enters the platform's control
-//!    loop ([`runAsZygote`]),
+//!    loop ([`runAsZygoteNamed`]),
 //! 3. supervises the Main Zygote from a separate thread
 //!    ([`supervisorLoop`]),
 //! 4. hands out clone handles to callers via [`ClonedZygote::getMeClone`].
 //!
 //! All IPC details are hidden behind the [`ipc::Transport`] trait.
 // =================================================================================================
-pub use crate::platform::ipc::{FFIRequest, FFIResponse, ZygoteFlag};
+pub use crate::platform::ipc::{FFIRequest, FFIResponse};
 use crate::platform::ipc::{RuntimeSide as RuntimeSideTrait, Transport as TransportTrait};
+use crate::platform::ipc::ZygoteFlag;
 use crate::platform::low;
 use parking_lot::{Mutex, MutexGuard};
 use std::cell::RefCell;
 use std::env;
 use std::io;
+use std::path::PathBuf;
+use std::process::Command;
 use std::sync::OnceLock;
 use std::thread;
 // =================================================================================================
@@ -30,6 +33,8 @@ use crate::platform::ipc::windows as ipc;
 
 #[cfg(windows)]
 pub use crate::platform::ipc::windows::runAsClone;
+#[cfg(all(windows, feature = "autoInit"))]
+use crate::platform::ipc::windows::CloneFlag;
 
 // =================================================================================================
 
@@ -77,6 +82,71 @@ impl ZygoteHandle
   }
 }
 
+/// Custom command used to launch the Main Zygote (host is not the `chillffi` executable).
+/// The bootstrap server name is appended as the last argument.
+pub static ZygoteLaunch: OnceLock<(std::ffi::OsString, Vec<std::ffi::OsString>)> = OnceLock::new();
+
+/// Sets the zygote launch command; returns false if it was already set.
+pub fn setZygoteCommand(program: std::ffi::OsString, args: Vec<std::ffi::OsString>) -> bool
+{
+  ZygoteLaunch.set((program, args)).is_ok()
+}
+
+/// Builds the launch `Command` of the Main Zygote: either the custom host
+/// command ([`ZygoteLaunch`]) or the fallback re-exec of the current
+/// executable with [`ZygoteFlag`].
+///
+/// Single place for every platform backend — the bootstrap server name
+/// is appended by the caller as the last argument.
+pub fn zygoteCommand() -> io::Result<Command>
+{
+  match ZygoteLaunch.get()
+  {
+    Some((program, args)) =>
+    {
+      let mut command: Command = Command::new(program);
+      command.args(args);
+      Ok(command)
+    }
+    None =>
+    {
+      let currentExe: PathBuf = env::current_exe()?;
+      // todo Might fail if the path to the executable file
+      //  is too long or there are no permissions?
+      let mut command: Command = Command::new(currentExe);
+      command.arg(ZygoteFlag);
+      Ok(command)
+    }
+  }
+}
+
+static InitLock: Mutex<()> = Mutex::new(());
+
+/// Lazy start: first FFI call brings the Main Zygote up if nobody did.
+fn ensureZygote() -> io::Result<()>
+{
+  let _guard = InitLock.lock();
+  if ZygoteState.get().is_some() {
+    return Ok(());
+  }
+
+  // Without `autoInit` the host registers the launch command itself via
+  // `setZygoteCommand` — the only manual-host setup there is.
+  // 
+  // The command's whole job is to enter the zygote loop
+  // (`runAsZygoteNamed`), so nobody has to handle `ZygoteFlag` in the
+  // re-executed binary: it never runs the host again by accident.
+  #[cfg(not(feature = "autoInit"))]
+  if ZygoteLaunch.get().is_none()
+  {
+    return Err(io::Error::other(
+      "zygote launch command is not set: call `setZygoteCommand` when `autoInit` is disabled"
+    ));
+  }
+
+  initZygote()
+}
+
 /// Global state of the active zygote with synchronized access.
 pub static ZygoteState: OnceLock<Mutex<ZygoteHandle>> = OnceLock::new();
 
@@ -97,6 +167,7 @@ impl ClonedZygote
   /// Requests a clone from the main zygote and returns its RAII handle.
   pub fn getMeClone() -> io::Result<Self>
   {
+    ensureZygote()?;
     let mutex: &Mutex<ZygoteHandle> = ZygoteState.get().ok_or_else(|| {
       io::Error::new(io::ErrorKind::NotFound, "Zygote not initialized")
     })?;
@@ -135,7 +206,7 @@ impl ClonedZygote
   }
 
   /// FFI call inside a specific clone.
-  pub(super) fn call(&self, request: FFIRequest) -> Result<FFIResponse, String>
+  pub(crate) fn call(&self, request: FFIRequest) -> Result<FFIResponse, String>
   {
     self.data.send(request)?;
     self.data.recv()
@@ -156,7 +227,7 @@ impl Drop for ClonedZygote
 
 thread_local! {
   /// Zygote stack: each entry into ffi!{} puts a new zygote on top of the stack.
-  pub(crate) static ZygoteStack: RefCell<Vec<ClonedZygote>> = const { RefCell::new(Vec::new()) };
+  pub static ZygoteStack: RefCell<Vec<ClonedZygote>> = const { RefCell::new(Vec::new()) };
 }
 
 /// RAII guard of the active zygote in the current thread's stack.
@@ -188,22 +259,19 @@ impl Drop for ZygoteGuard
 
 // =================================================================================================
 
-/// Entry point of the child Zygote process;
-///
-/// `main()` must call this as the first line if the first argument == [`ZygoteFlag`].
-///
-/// The second argument is the `IpcOneShotServer` name of the Runtime; it is
-/// passed to the platform backend as `flag`.
-pub fn runAsZygote() -> !
+/// Entry of the Main Zygote when the bootstrap name is passed explicitly (cdylib hosts).
+pub fn runAsZygoteNamed(serverName: String) -> !
 {
-  // argv[2] is the bootstrap name of the control plane.
-  let flag: Option<String> = env::args().nth(2);
-
-  <ipc::Transport as TransportTrait>::zygoteControlLoop(flag)
+  <ipc::Transport as TransportTrait>::zygoteControlLoop(Some(serverName))
 }
 
-/// Zygote initialization; call once,
-/// as the very first line of the normal main().
+/// Eager zygote initialization: spawns the Main Zygote immediately and
+/// starts the supervisor. Internal starter for the `autoInit` `#[ctor]`
+/// entrypoint; in lazy mode [`ensureZygote`] calls it on the first `ffi!`
+/// block. Manual hosts never call this — they only register the launch
+/// command via [`setZygoteCommand`] and stay lazy.
+///
+/// Returns an error if the zygote is already initialized.
 pub fn initZygote() -> io::Result<()>
 {
   let inner: ipc::ZygoteHandle =
@@ -217,6 +285,68 @@ pub fn initZygote() -> io::Result<()>
     })?;
   thread::spawn(supervisorLoop);
   Ok(())
+}
+
+// =================================================================================================
+
+/// Checks `argv` and enters the `zygote` role if this process was re-executed
+/// as one: `ZygoteFlag` followed by the bootstrap server name →
+/// [`runAsZygoteNamed`] (never returns); a bare `ZygoteFlag` without a name
+/// cannot happen without manual interference, so the process exits.
+/// 
+/// On Windows the legacy `CloneFlag` re-exec path is handled as well.
+/// Returns normally only in a regular host process.
+///
+/// The caller is the ctor entrypoint only: `zygoteEntrypoint` (`autoInit`) —
+/// a manual host has no `argv`-dispatch at all, its launcher command enters
+/// [`runAsZygoteNamed`] directly.
+#[cfg(feature = "autoInit")]
+fn dispatchZygoteArgv() -> ()
+{
+  let mut args: env::ArgsOs = env::args_os();
+  args.next();
+  if let Some(arg) = args.next()
+  {
+    if arg == ZygoteFlag
+    {
+      if let Some(serverName) = args.next()
+      {
+        let name: String = serverName
+          .into_string()
+          .unwrap_or_else(|s| s.to_string_lossy().into_owned());
+        runAsZygoteNamed(name);
+      } else
+      { // If there was no name - then we silently terminate execution;
+        // In fact, the name is always present, and such a thing cannot
+        // happen without manually interfering with the mechanisms of operation.
+        //
+        // Therefore, this is implemented as an additional step, and we do not
+        // report an error here because this is outside the scope of normal operation.
+        std::process::exit(1)
+      }
+    }
+
+    #[cfg(windows)]
+    if arg == CloneFlag
+    {
+      runAsClone();
+    }
+  }
+}
+
+// =================================================================================================
+
+/// Single entry point for zygote initialization in any binary (including tests).
+/// Checks whether the process is running as a zygote; if so — switches to daemon mode,
+/// otherwise — initializes the parent side.
+#[cfg(feature = "autoInit")]
+#[ctor::ctor(unsafe)]
+fn zygoteEntrypoint() -> ()
+{
+  dispatchZygoteArgv();
+
+  // Do this once to start the main zygote
+  initZygote().expect("Failed to setup zygote");
 }
 
 // =================================================================================================
@@ -268,170 +398,6 @@ fn initZygoteInner() -> io::Result<ZygoteHandle>
   let inner: ipc::ZygoteHandle =
     <ipc::Transport as TransportTrait>::spawnZygote()?;
   Ok(ZygoteHandle { inner })
-}
-
-// =================================================================================================
-
-#[cfg(test)]
-mod tests
-{
-  use crate::ffi;
-  use crate::ffi::errors::FFIError;
-  use crate::platform::{platformExt, LibmPath};
-  // ===============================================================================================
-
-  /// The headline guarantee of this crate: a real SIGSEGV inside an
-  /// isolated clone must surface as `Err`, never take down the process
-  /// running this test. Uses `examples/isolation/crash.c`, built by
-  /// `build.rs` for every `cargo build`/`cargo test`, not just `cargo run
-  /// --example isolation`.
-  #[test]
-  fn segfaultIsIsolated() -> ()
-  {
-    let result: Result<(), FFIError> = ffi!(|scope| {
-      scope.addSearchPath("examples/isolation");
-      let lib: Library = scope.load(platformExt!("libcrash"))?;
-      lib.call("triggerSegfault").void()
-    });
-
-    let err: FFIError =
-      result.expect_err("a segfaulting clone must not report success");
-    assert!(
-      matches!(err, FFIError::ZygoteCommunicationFailed(_)),
-      "unexpected error: {err:?}"
-    );
-  }
-
-  /// Same guarantee for `abort()` (SIGABRT) — a different signal, same boundary.
-  #[test]
-  fn abortIsIsolated() -> ()
-  {
-    let result: Result<(), FFIError> = ffi!(|scope| {
-      scope.addSearchPath("examples/isolation");
-      let lib: Library = scope.load(platformExt!("libcrash"))?;
-      lib.call("triggerAbort").void()
-    });
-
-    let err: FFIError =
-      result.expect_err("an aborting clone must not report success");
-    assert!(
-      matches!(err, FFIError::ZygoteCommunicationFailed(_)),
-      "unexpected error: {err:?}"
-    );
-  }
-
-  /// A crashed clone must not affect the main zygote: a completely
-  /// unrelated `ffi!` block right after still succeeds. Each `ffi!` forks
-  /// its own fresh clone from the always-alive main zygote — a crashed
-  /// clone never touches the main zygote itself, so this needs no
-  /// supervisor-restart delay to be meaningful.
-  #[test]
-  fn runtimeSurvivesAfterCrash() -> ()
-  {
-    let crashed: Result<(), FFIError> = ffi!(|scope| {
-      scope.addSearchPath("examples/isolation");
-      let lib: Library = scope.load(platformExt!("libcrash"))?;
-      lib.call("triggerAbort").void()
-    });
-    assert!(crashed.is_err(), "sanity check: the setup call should have crashed");
-
-    let result: f64 = ffi!(|scope| {
-      let libm: Library = scope.load(LibmPath)?;
-      libm.call("sqrt").arg::<f64>(16.0).result()
-    })
-    .expect("runtime should survive a crashed clone");
-
-    assert!((result - 4.0).abs() < f64::EPSILON);
-  }
-
-  // ===============================================================================================
-
-  /// Repeated sequential `ffi!` blocks stress the control plane:
-  /// each iteration does `SpawnClone` → IPC bootstrap → drop/kill.
-  /// This is the minimal regression for the IPC race that previously
-  /// appeared only under high test volume (many independent clones
-  /// from one main zygote in a single process).
-  #[test]
-  fn sequentialCloneStress() -> ()
-  {
-    const Iterations: usize = 50;
-
-    for i in 0..Iterations
-    {
-      let result: f64 = ffi!(|scope| {
-        let libm: Library = scope.load(LibmPath)?;
-        libm.call("sqrt").arg::<f64>(4.0).result()
-      })
-      .unwrap_or_else(|e| {
-        panic!("sequential clone stress failed on iteration {i}: {e}")
-      });
-
-      assert!(
-        (result - 2.0).abs() < f64::EPSILON,
-        "unexpected sqrt result on iteration {i}"
-      );
-    }
-  }
-
-  /// Concurrent `ffi!` from several threads is the scenario that
-  /// exposed the original Darwin IPC bug (dead FD / "Bogus destination
-  /// port" under parallel `SpawnClone`). Channels are created after
-  /// `fork` and handed over via `IpcOneShotServer`; this test keeps
-  /// pressure on that path so a regression cannot hide behind
-  /// sequential-only runs.
-  #[test]
-  fn concurrentCloneStress() -> ()
-  {
-    use std::thread;
-
-    const Threads: usize = 8;
-    const PerThread: usize = 20;
-
-    let handles: Vec<thread::JoinHandle<()>> = (0..Threads)
-      .map(|t| {
-        thread::spawn(move || {
-          for i in 0..PerThread
-          {
-            let result: f64 = ffi!(|scope| {
-              let libm: Library = scope.load(LibmPath)?;
-              libm.call("sqrt").arg::<f64>(4.0).result()
-            })
-            .unwrap_or_else(|e| {
-              panic!("concurrent clone stress failed on thread {t} iteration {i}: {e}")
-            });
-
-            assert!(
-              (result - 2.0).abs() < f64::EPSILON,
-              "unexpected sqrt result on thread {t} iteration {i}"
-            );
-          }
-        })
-      })
-      .collect();
-
-    for handle in handles
-    {
-      handle.join().expect("concurrent clone stress thread panicked");
-    }
-  }
-
-  /// Pure create/drop of clones without any FFI call.
-  /// Isolates the control-plane path (`SpawnClone` + channel
-  /// bootstrap + kill) from library loading and `libffi` work.
-  #[test]
-  fn rapidCloneCreateDrop() -> ()
-  {
-    const Iterations: usize = 100;
-
-    for i in 0..Iterations
-    {
-      let zygote: crate::zygote::ClonedZygote = crate::zygote::ClonedZygote::getMeClone()
-        .unwrap_or_else(|e| panic!("getMeClone failed on iteration {i}: {e}"));
-      drop(zygote);
-    }
-  }
-
-  // ===============================================================================================
 }
 
 // =================================================================================================

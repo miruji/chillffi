@@ -21,32 +21,9 @@ pub fn setGlobalReadErrno(enabled: bool) -> ()
 }
 
 /// Reads the current global default for errno capture.
-pub(super) fn globalReadErrno() -> bool
+pub fn globalReadErrno() -> bool
 {
   GlobalReadErrno.load(Ordering::Relaxed)
-}
-
-// =================================================================================================
-
-#[cfg(test)]
-mod tests
-{
-  use super::*;
-  // ===============================================================================================
-
-  /// Checks that the global default is off unless explicitly enabled, and
-  /// that enabling/disabling it round-trips through the atomic.
-  #[test]
-  fn globalDefaultRoundtrip() -> ()
-  {
-    setGlobalReadErrno(true);
-    assert!(globalReadErrno());
-
-    setGlobalReadErrno(false);
-    assert!(!globalReadErrno());
-  }
-
-  // ===============================================================================================
 }
 
 // =================================================================================================
