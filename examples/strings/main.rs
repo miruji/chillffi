@@ -5,7 +5,7 @@ use crate::platform::LibcPath;
 use chillffi::ffi;
 // =================================================================================================
 
-/// Three string argument kinds: String, CString, RawString.
+/// Three string argument kinds: `String`, `CString`, `RawString`.
 fn main() -> ()
 {
   string();

@@ -52,10 +52,11 @@ fn unregisterLibrary(id: usize) -> ()
 // =================================================================================================
 
 thread_local!{
-  /// errno captured by the most recently completed request, if the request
+  /// `errno` captured by the most recently completed request, if the request
   /// asked for it (see [`FFIRequest::Call`]/[`FFIRequest::CallPointer`]).
+  /// 
   /// Overwritten by every `sendRawRequest` call, including non-Call ones —
-  /// so it always reflects "immediately after the last thing that ran",
+  /// so it always reflects immediately after the last thing that ran,
   /// which is what a caller checking it right after a suspicious result wants.
   static LastErrno: std::cell::Cell<Option<i32>> = const {
     std::cell::Cell::new(None) 
@@ -67,7 +68,7 @@ thread_local!{
   };
 }
 
-/// Reads the errno left behind by the most recent request on this thread.
+/// Reads the `errno` left behind by the most recent request on this thread.
 /// See [`crate::ffi::scope::Scope::lastErrno`] — the public entry point.
 pub(in crate::ffi) fn lastErrno() -> Option<i32>
 {
@@ -80,7 +81,7 @@ pub(in crate::ffi) fn lastOsError() -> Option<u32>
   LastOsError.get()
 }
 
-/// Resolves the effective errno-capture flag for a call: an explicit
+/// Resolves the effective `errno`-capture flag for a call: an explicit
 /// per-call override wins, then the enclosing scope's override (see
 /// [`Scope::setReadErrno`](crate::ffi::scope::Scope::setReadErrno)), then the
 /// global default (see [`crate::errnoPolicy::setGlobalReadErrno`]) — same
@@ -100,7 +101,7 @@ pub(in crate::ffi) fn resolveReadErrno(perCall: Option<bool>) -> bool
 pub(in crate::ffi) fn sendRawRequest(request: FFIRequest) -> Result<Value, FFIError>
 {
   // Retrieve the most recently pushed active zygote 
-  // from the thread-local stack to execute the raw FFI request.
+  // from the `thread-local` stack to execute the raw FFI request.
   ZygoteStack.with(|stack| {
     let mut mutStack: RefMut<Vec<ClonedZygote>> = stack.borrow_mut();
     let zygote: &mut ClonedZygote = mutStack.last_mut().ok_or(FFIError::NoActiveZygoteScope)?;
@@ -128,7 +129,7 @@ fn callById(
   fixedArgs: Option<usize>
 ) -> Result<Value, FFIError>
 {
-  // Retrieve the path to the library from the registry and construct an FFIRequest.
+  // Retrieve the path to the library from the registry and construct an `FFIRequest`.
   let registry: RwLockReadGuard<FxHashMap<usize, String>> = getRegistry().read();
   if !registry.contains_key(&libraryId) {
     return Err(FFIError::LibraryNotFound{ libraryPath: libraryPath.to_string() });
@@ -217,7 +218,7 @@ pub struct CallBuilder<'a, 'g>
   /// Arguments collected for the call, in order.
   args: Vec<Value>,
 
-  /// Per-call override of errno capture. `None` falls through to the
+  /// Per-call override of `errno` capture. `None` falls through to the
   /// enclosing scope's setting, then the global default — see [`resolveReadErrno`].
   readErrno: Option<bool>
 }
@@ -245,7 +246,7 @@ impl<'a, 'g> CallBuilder<'a, 'g>
     self
   }
 
-  /// Forces errno capture for this call specifically, regardless of the
+  /// Forces `errno` capture for this call specifically, regardless of the
   /// scope's or global default. Read it back afterward via
   /// [`Scope::lastErrno`](crate::ffi::scope::Scope::lastErrno).
   #[inline]
@@ -255,7 +256,7 @@ impl<'a, 'g> CallBuilder<'a, 'g>
     self
   }
 
-  /// Forces errno capture *off* for this call, overriding a scope/global
+  /// Forces `errno` capture off for this call, overriding a scope/global
   /// default that would otherwise have enabled it.
   #[inline]
   pub const fn noErrno(mut self) -> Self
@@ -265,14 +266,14 @@ impl<'a, 'g> CallBuilder<'a, 'g>
   }
 
   /// Switches the chain into variadic mode — the exact analogue of C's `...`:
-  /// every argument added *before* this call is a fixed argument, everything
-  /// added *after* is variadic. Returns a [`VariadicCallBuilder`], so the
+  /// every argument added before this call is a fixed argument, everything
+  /// added after is variadic. Returns a [`VariadicCallBuilder`], so the
   /// fixed/variadic boundary is enforced by the type system: the compiler
   /// rejects adding fixed arguments after the variadic part has begun, and
   /// calling `.variadic()` twice on the same chain.
   ///
   /// The number of fixed arguments is frozen at this moment — it equals the
-  /// number of `.arg()` calls made so far. libffi's `ffi_prep_cif_var`
+  /// number of `.arg()` calls made so far. `libffi`'s `ffi_prep_cif_var`
   /// requires at least one fixed argument, so a chain that calls
   /// `.variadic()` before any `.arg()` fails with
   /// [`FFIError::BadArgument`] at `.result()`/`.void()` time.
@@ -295,8 +296,8 @@ impl<'a, 'g> CallBuilder<'a, 'g>
   #[inline]
   pub const fn variadic(self) -> VariadicCallBuilder<'a, 'g>
   {
-    // The current argument count IS the number of fixed arguments —
-    // this is exactly why variadic() consumes self: the boundary is frozen here.
+    // The current argument count is the number of fixed arguments —
+    // this is exactly why `variadic()` consumes self: the boundary is frozen here.
     let fixedArgsCount: usize = self.args.len();
     VariadicCallBuilder { base: self, fixedArgsCount }
   }
@@ -356,7 +357,7 @@ pub struct VariadicCallBuilder<'a, 'g>
   base: CallBuilder<'a, 'g>,
 
   /// Number of fixed arguments: the length of `base.args` at the moment
-  /// `.variadic()` was called. libffi's `ffi_prep_cif_var` takes
+  /// `.variadic()` was called. `libffi`'s `ffi_prep_cif_var` takes
   /// `nfixedargs` and `ntotalargs` separately, so this travels with the
   /// request as `FFIRequest::Call`'s `fixedArgs`.
   fixedArgsCount: usize
@@ -372,7 +373,7 @@ impl<'a, 'g> VariadicCallBuilder<'a, 'g>
     self
   }
 
-  /// Forces errno capture for this call specifically, regardless of the
+  /// Forces `errno` capture for this call specifically, regardless of the
   /// scope's or global default. Read it back afterward via
   /// [`Scope::lastErrno`](crate::ffi::scope::Scope::lastErrno).
   #[inline]
@@ -382,7 +383,7 @@ impl<'a, 'g> VariadicCallBuilder<'a, 'g>
     self
   }
 
-  /// Forces errno capture *off* for this call, overriding a scope/global
+  /// Forces `errno` capture off for this call, overriding a scope/global
   /// default that would otherwise have enabled it.
   #[inline]
   pub const fn noErrno(mut self) -> Self
@@ -475,13 +476,13 @@ impl<'g> Library<'g>
 
   /// Unloads the library and removes it from the registry;
   ///
-  /// Here self instead of &self is used so that after removal it is not possible
+  /// Here `self` instead of `&self` is used so that after removal it is not possible
   /// to use the library further. The compiler sees this.
   pub fn unload(self) -> Result<(), FFIError>
   {
     // Do nothing: at the end of the function self will be dropped,
-    // and the Drop implementation will be triggered, 
-    // which will call unregisterLibrary() itself.
+    // and the `Drop` implementation will be triggered, 
+    // which will call `unregisterLibrary()` itself.
     Ok(())
   }
 }

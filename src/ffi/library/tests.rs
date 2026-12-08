@@ -5,8 +5,8 @@ use crate::ffi::scope::Scope;
 use crate::platform::{platformExt, LibcPath, LibmPath, OpenSymbolName, SprintfLibPath, SprintfSymbolName};
 // ===============================================================================================
 
-/// Checks that `.errno()` makes a failed call's errno observable via
-/// `Scope::lastErrno()` — `open()` on a path that can't exist sets ENOENT.
+/// Checks that `.errno()` makes a failed call's `errno` observable via
+/// `Scope::lastErrno()` — `open()` on a path that can't exist sets `ENOENT`.
 #[test]
 fn errnoCapturedWhenRequested() -> ()
 {
@@ -25,9 +25,9 @@ fn errnoCapturedWhenRequested() -> ()
   assert_eq!(errno, Some(libc::ENOENT));
 }
 
-/// Checks that without `.errno()` (and no scope/global override), errno is
+/// Checks that without `.errno()` (and no scope/global override), `errno` is
 /// not captured — `Scope::lastErrno()` stays `None` even after a call that
-/// itself set errno.
+/// itself set `errno`.
 #[test]
 fn errnoNoneWhenNotRequested() -> ()
 {
@@ -37,7 +37,7 @@ fn errnoNoneWhenNotRequested() -> ()
       libc.call(OpenSymbolName)
         .arg(c"/no/such/chillffi/test/path2")
         .arg::<i32>(0)
-        .result()?; // no .errno()
+        .result()?; // no `.errno()`.
     assert_eq!(fd, -1);
     Ok(Scope::lastErrno())
   }).expect("errno-off test failed");
@@ -80,7 +80,7 @@ fn osErrorNoneWhenNotRequested() -> ()
     let result: i32 =
       lib.call("failWithOsError")
         .arg::<u32>(5)
-        .result()?; // no .errno()
+        .result()?; // no `.errno()`.
     assert_eq!(result, -1);
     Ok(Scope::lastOsError())
   }).expect("osError-off test failed");
@@ -228,8 +228,8 @@ fn variadicSprintf() -> ()
 
     assert_eq!(written, 15, "sprintf should report 15 written chars");
 
-    // mem.read() returns the whole allocation (64 bytes), including
-    // uninitialized junk after the trailing NUL. Use sprintf's return
+    // `mem.read()` returns the whole allocation (`64 bytes`), including
+    // uninitialized junk after the trailing `NUL`. Use `sprintf`'s return
     // value as the exact length of the formatted C string.
     let bytes: Vec<u8> = mem.read()?;
     let text: String = String::from_utf8(bytes[..written as usize].to_vec())
@@ -241,7 +241,7 @@ fn variadicSprintf() -> ()
   assert_eq!(text, "Hello world 42!");
 }
 
-/// `.variadic()` before any fixed argument is rejected: libffi's
+/// `.variadic()` before any fixed argument is rejected: `libffi`'s
 /// `ffi_prep_cif_var` requires at least one fixed argument
 /// (`nfixedargs >= 1`).
 #[test]
@@ -262,7 +262,7 @@ fn variadicWithoutFixedArgsFails() -> ()
 
 // ===============================================================================================
 
-/// Checks repeated calls inside a single [`ffi!`] - uses cached dlopen.
+/// Checks repeated calls inside a single [`ffi!`] - uses cached `dlopen`.
 #[test]
 fn multipleCallsInSingleLibrary() -> ()
 {

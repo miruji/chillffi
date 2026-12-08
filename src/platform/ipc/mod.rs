@@ -1,9 +1,9 @@
-//! Transport: platform-specific IPC between Runtime and Zygote (Clone).
+//! Transport: platform-specific `IPC` between `Runtime` and `zygote` (Clone).
 //!
 //! Each backend implements the same [`Transport`] trait, so [`crate::zygote`]
 //! stays platform-neutral.
 //!
-//! The IPC payload ([`FFIRequest`] / [`FFIResponse`]) is the same on every
+//! The `IPC` payload ([`FFIRequest`] / [`FFIResponse`]) is the same on every
 //! backend: `serde` on top of whatever the backend transports.
 // =================================================================================================
 use crate::ffi::errors::FFIError;
@@ -69,7 +69,7 @@ pub enum FFIRequest
   /// `fixedArgs`: variadic-call marker. `Some(n)` means a C-style varargs
   /// function whose first `n` builder arguments (`.arg()` calls) are fixed
   /// and everything after them is variadic (`...`) — the clone then prepares
-  /// the call interface with libffi's `ffi_prep_cif_var` instead of
+  /// the call interface with `libffi`'s `ffi_prep_cif_var` instead of
   /// `ffi_prep_cif`. `None` means a regular fixed-signature call. Always
   /// `None` for [`FFIRequest::CallPointer`].
   Call {
@@ -163,21 +163,21 @@ pub enum FFIResponse
 
 // =================================================================================================
 
-/// Trait abstracting IPC between the Runtime and a Zygote Clone.
+/// Trait abstracting `IPC` between the `Runtime` and a `zygote` clone.
 ///
 /// One concrete implementation per platform — see module-level docs. The
-/// trait owns the whole IPC lifecycle:
-/// 1. [`spawnZygote`](Transport::spawnZygote) — Runtime spawns `Main Zygote` and
+/// trait owns the whole `IPC` lifecycle:
+/// 1. [`spawnZygote`](Transport::spawnZygote) — `Runtime` spawns `Main zygote` and
 ///    gets back a control-plane handle.
-/// 2. [`zygoteControlLoop`](Transport::zygoteControlLoop) — `Main Zygote` runs
+/// 2. [`zygoteControlLoop`](Transport::zygoteControlLoop) — `Main zygote` runs
 ///    its command loop forever, servicing `SpawnClone` requests.
 /// 3. [`cloneEnter`](Transport::cloneEnter) — optional: a freshly cloned
 ///    process prepares its data endpoint and produces the
 ///    [`Bootstrap`](Transport::Bootstrap) that will be forwarded through the
-///    control channel back to the Runtime. Backends whose clones get their
+///    control channel back to the `Runtime`. Backends whose clones get their
 ///    endpoints by inheritance (Linux) do not have this step.
-/// 4. [`runtimeConnect`](Transport::runtimeConnect) — Runtime rebuilds the
-///    data endpoint from the bootstrap it received.
+/// 4. [`runtimeConnect`](Transport::runtimeConnect) — `Runtime` rebuilds the
+///    data endpoint from the `bootstrap` it received.
 ///
 /// Every step is `cfg`-clean in [`crate::zygote`] thanks to the per-platform
 /// `pub type Transport = ...;` alias.
@@ -185,17 +185,17 @@ pub trait Transport: 'static
 {
   // ===============================================================================================
   
-  /// Runtime-side data endpoint: send a request, receive a response.
+  /// `Runtime`-side data endpoint: send a request, receive a response.
   type RuntimeSide: RuntimeSide + 'static;
   
   /// Clone-side data endpoint: receive a request, send a response.
   type CloneSide: CloneSide + 'static;
   
-  /// What a clone hands back through the control channel so the Runtime can
+  /// What a clone hands back through the control channel so the `Runtime` can
   /// reconnect to it.
   type Bootstrap: Serialize + DeserializeOwned + Send + 'static;
   
-  /// Full handle Runtime holds for the `Main Zygote` (process + control plane).
+  /// Full handle `Runtime` holds for the `Main zygote` (`process` + `control plane`).
   type ZygoteHandle: Send + 'static;
 
   // ===============================================================================================
@@ -204,32 +204,32 @@ pub trait Transport: 'static
   #[allow(dead_code)]
   fn name() -> &'static str;
 
-  /// Spawns the `Main Zygote` process and returns its handle (Runtime side).
+  /// Spawns the `Main zygote` process and returns its handle (`Runtime` side).
   fn spawnZygote() -> io::Result<Self::ZygoteHandle>;
 
-  /// Runtime → `Main Zygote`: asks the `Main Zygote` to fork / clone and return
+  /// `Runtime` → `Main zygote`: asks the `Main zygote` to `fork` / clone and return
   /// the clone's [`Bootstrap`](Transport::Bootstrap).
   fn sendSpawnClone(handle: &Self::ZygoteHandle) -> io::Result<Self::Bootstrap>;
 
-  /// PID of a clone at the moment the Runtime receives its bootstrap.
+  /// `PID` of a clone at the moment the `Runtime` receives its `bootstrap`.
   /// Used to populate [`crate::zygote::ClonedZygote::pid`].
   fn bootstrapPid(bootstrap: &Self::Bootstrap) -> u32;
 
-  /// Enters the `Main Zygote` command loop. Called inside the freshly-spawned
-  /// `Main Zygote` (before any clone exists). Never returns.
+  /// Enters the `Main zygote` command loop. Called inside the freshly-spawned
+  /// `Main zygote` (before any clone exists). Never returns.
   ///
-  /// `flag`: optional extra CLI argument used by some backends to bootstrap
+  /// `flag`: optional extra CLI argument used by some backends to `bootstrap`
   /// the control channel (e.g. an `IpcOneShotServer` name on Windows/macOS).
   fn zygoteControlLoop(flag: Option<String>) -> !;
 
   /// In a freshly cloned process: prepares the data endpoint and returns the
-  /// bootstrap to be forwarded through the control channel.
+  /// `bootstrap` to be forwarded through the control channel.
   ///
   /// `flag`: the CLI argument the clone was launched with (matches
   /// [`zygoteControlLoop`](Transport::zygoteControlLoop)'s argument).
   ///
   /// Optional: backends whose clones inherit their endpoints from the
-  /// fork have nothing to prepare and keep this default.
+  /// `fork` have nothing to prepare and keep this default.
   #[allow(dead_code)]
   fn cloneEnter(_flag: Option<String>) -> io::Result<(Self::CloneSide, Self::Bootstrap)>
   {
@@ -239,14 +239,14 @@ pub trait Transport: 'static
     ))
   }
 
-  /// In Runtime, after receiving [`Bootstrap`](Transport::Bootstrap) from
+  /// In `Runtime`, after receiving [`Bootstrap`](Transport::Bootstrap) from
   /// the clone via the control channel: rebuilds the data endpoint.
   fn runtimeConnect(bootstrap: Self::Bootstrap) -> io::Result<Self::RuntimeSide>;
 
   // ===============================================================================================
 }
 
-/// Runtime-side data endpoint.
+/// `Runtime`-side data endpoint.
 pub trait RuntimeSide: Send + 'static
 {
   /// Sends a serialized request. On broken pipe returns an error describing
@@ -262,7 +262,7 @@ pub trait RuntimeSide: Send + 'static
 /// Clone-side data endpoint.
 pub trait CloneSide: Send + 'static
 {
-  /// Runs the request/response loop until the Runtime side closes the channel
+  /// Runs the `request`/`response` loop until the `Runtime` side closes the channel
   /// or a fatal error occurs (clone then `std::process::exit(0)`s — that is
   /// the isolation contract). Never returns.
   #[allow(dead_code)]
@@ -276,13 +276,13 @@ pub trait CloneSide: Send + 'static
 /// caring which transport sits on top.
 pub struct ZygoteHandleBase
 {
-  /// The `Main Zygote` process.
+  /// The `Main zygote` process.
   pub process: Child
 }
 
 impl Drop for ZygoteHandleBase
 {
-  /// Terminates the `Main Zygote` process.
+  /// Terminates the `Main zygote` process.
   fn drop(&mut self) -> ()
   {
     let _ = self.process.kill();

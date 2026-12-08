@@ -5,7 +5,7 @@ use crate::ffi::types::{Type, Value};
 use crate::platform::{platformExt, LibcPath, LibmPath, StrdupSymbolName};
 // =================================================================================================
 
-/// Checks all signed integer types 
+/// Checks all signed integer types:
 ///
 /// [`Value::I8`], [`Value::I16`], [`Value::I32`], [`Value::I64`], [`Value::Isize`]
 #[test]
@@ -14,10 +14,10 @@ fn signedIntegers() -> ()
   ffi!(|scope| {
     let libc: Library = scope.load(LibcPath)?;
 
-    // abs() takes and returns `int` everywhere. Declaring the FFI call
-    // itself as i8/i16 relies on the ABI sign-extending into the full
-    // register — true on SysV x86-64 and apparently Windows ARM64, not on
-    // Windows x64 — so the call always uses i32, and narrowing to i8/i16
+    // `abs()` takes and returns `int` everywhere. Declaring the FFI call
+    // itself as `i8`/`i16` relies on the ABI sign-extending into the full
+    // register — true on `SysV x86-64` and apparently Windows `ARM64`, not on
+    // `Windows x64` — so the call always uses `i32`, and narrowing to `i8`/`i16`
     // happens in Rust afterward (no ABI involved, always correct).
     let resI8: i8 = libc.call("abs").arg::<i32>(-5).result::<i32>()? as i8;
     assert!(matches!(resI8, 5));
@@ -28,9 +28,10 @@ fn signedIntegers() -> ()
     let resI32: i32 = libc.call("abs").arg::<i32>(-42).result()?;
     assert!(matches!(resI32, 42));
 
-    // labs() takes `long`: 64-bit on Unix (LP64), only 32-bit on Windows
-    // (LLP64). The call has to match whichever width the platform's C ABI
-    // actually gives `long`, not size_of::<isize>().
+    // `labs()` takes `long`: `64-bit` on `Unix (LP64)`, only `32-bit` on `Windows (LLP64)`.
+    //
+    // The call has to match whichever width the platform's C ABI actually gives `long`,
+    // not `size_of::<isize>()`.
     #[cfg(unix)]
     let resI64: i64 = libc.call("labs").arg::<i64>(-100000).result()?;
     #[cfg(windows)]
@@ -47,7 +48,7 @@ fn signedIntegers() -> ()
   }).expect("Signed integers test failed");
 }
 
-/// Checks all unsigned integer types
+/// Checks all unsigned integer types:
 ///
 /// [`Value::U8`], [`Value::U16`], [`Value::U32`], [`Value::U64`], [`Value::Usize`].
 #[test]
@@ -95,7 +96,7 @@ fn unsignedIntegers() -> ()
   }).expect("Unsigned integers test failed");
 }
 
-/// Checks passing floating point numbers
+/// Checks passing floating point numbers:
 ///
 /// [`Value::F32`], [`Value::F64`].
 #[test]
@@ -136,7 +137,7 @@ fn bool() -> ()
 // =================================================================================================
 
 /// Checks pointer type handling: passing a valid pointer 
-/// and receiving NULL for a missing variable.
+/// and receiving `NULL` for a missing variable.
 #[test]
 fn pointer() -> ()
 {
@@ -150,11 +151,11 @@ fn pointer() -> ()
   assert_eq!(result, Pointer(0));
 }
 
-/// Checks that a pointer returned inside one ffi!{} block stays valid for reuse as an argument
+/// Checks that a pointer returned inside one `ffi!{}` block stays valid for reuse as an argument
 /// within the same block (same clone process, same address space).
 ///
-/// Env vars set in the host are invisible to the clone — its environ was captured at zygote
-/// startup (before main()). strdup() sidesteps this: it allocates directly in the clone's own
+/// Env vars set in the host are invisible to the clone — its environ was captured at `zygote`
+/// startup (before `main()`). `strdup()` sidesteps this: it allocates directly in the clone's own
 /// heap, so the round-trip is verified without relying on inherited process state.
 #[test]
 fn pointerRoundtrip() -> ()
@@ -200,7 +201,7 @@ fn stringBridges() -> ()
   assert!(CString::try_from(Value::RawString(b"with\0nul".to_vec())).is_err());
 }
 
-/// Checks passing CString to a C function expecting a \0-terminated string (strlen).
+/// Checks passing `CString` to a C function expecting a `\0`-terminated string (`strlen`).
 #[test]
 fn cString() -> ()
 {
@@ -214,8 +215,8 @@ fn cString() -> ()
   assert_eq!(result, 5);
 }
 
-/// Checks passing String which automatically expands to two C-ABI arguments (ptr + len)
-/// for functions accepting buffer pointer and max length (strnlen).
+/// Checks passing `String` which automatically expands to two C-ABI arguments (`ptr` + `len`)
+/// for functions accepting buffer pointer and max length (`strnlen`).
 #[test]
 fn string() -> ()
 {
@@ -229,7 +230,7 @@ fn string() -> ()
   assert_eq!(result, 11);
 }
 
-/// Checks passing RawString as a single raw byte pointer (atoi).
+/// Checks passing `RawString` as a single raw byte pointer (`atoi`).
 #[test]
 fn rawString() -> ()
 {
@@ -252,8 +253,8 @@ fn rawString() -> ()
 #[test]
 fn byValueStructArgAndResult() -> ()
 {
-  // Argument side: StructValue is serialized into a buffer and handed to
-  // libffi as a single by-value CIF argument.
+  // Argument side: `StructValue` is serialized into a buffer and handed to
+  // `libffi` as a single by-value `CIF` argument.
   let sum: i32 = ffi!(|scope| {
     scope.addSearchPath("examples/byValueStruct");
     let lib: Library = scope.load(platformExt!("libbyvalue"))?;
@@ -268,8 +269,8 @@ fn byValueStructArgAndResult() -> ()
 
   assert_eq!(sum, 42);
 
-  // Result side: `.resultStruct` needs an explicit Type layout because the
-  // return buffer is untyped until decoded by readStructAt.
+  // Result side: `.resultStruct` needs an explicit `Type` layout because the
+  // return buffer is untyped until decoded by `readStructAt`.
   let (x, y): (i32, i32) = ffi!(|scope| {
     scope.addSearchPath("examples/byValueStruct");
     let lib: Library = scope.load(platformExt!("libbyvalue"))?;
@@ -292,10 +293,10 @@ fn byValueStructArgAndResult() -> ()
   assert_eq!((x, y), (11, 22));
 }
 
-/// Checks a by-value struct larger than 16 bytes.
+/// Checks a by-value struct larger than `16 bytes`.
 ///
-/// On x86_64 SysV such aggregates are passed via memory / the stack rather
-/// than registers; libffi selects the correct ABI path from the CIF type.
+/// On `x86_64 SysV` such aggregates are passed via memory / the stack rather
+/// than registers; `libffi` selects the correct ABI path from the `CIF` type.
 #[test]
 fn byValueLargeStruct() -> ()
 {
@@ -303,8 +304,8 @@ fn byValueLargeStruct() -> ()
     scope.addSearchPath("examples/byValueStruct");
     let lib: Library = scope.load(platformExt!("libbyvalue"))?;
 
-    // struct Big { f64 a; f64 b; f64 c; i32 tag; } — padding after tag is
-    // computed by structLayout, not by the caller.
+    // `struct Big { f64 a; f64 b; f64 c; i32 tag; }` — padding after `tag` is
+    // computed by `structLayout`, not by the caller.
     let big: StructValue = StructValue::new([
       Arg::from(1.5f64),
       Arg::from(2.5f64),
@@ -320,7 +321,7 @@ fn byValueLargeStruct() -> ()
 
 /// Checks nested by-value structs on both the argument and result sides.
 ///
-/// `struct Nested { struct Point origin; float scale; }` — the inner Point
+/// `struct Nested { struct Point origin; float scale; }` — the inner `Point`
 /// is itself a `StructValue` field, and comes back through `getStruct`.
 #[test]
 fn byValueNestedStruct() -> ()
@@ -329,7 +330,7 @@ fn byValueNestedStruct() -> ()
     scope.addSearchPath("examples/byValueStruct");
     let lib: Library = scope.load(platformExt!("libbyvalue"))?;
 
-    // Nested { Point { i32, i32 }, f32 }.
+    // `Nested { Point { i32, i32 }, f32 }`.
     let nested: StructValue = StructValue::new([
       Arg::from(StructValue::new([Arg::from(5i32), Arg::from(6i32)])),
       Arg::from(1.5f32),
@@ -343,7 +344,7 @@ fn byValueNestedStruct() -> ()
         Type::F32,
       ])?;
 
-    // Field 0 is the nested Point — extract with getStruct, then scalars.
+    // Field `0` is the nested `Point` — extract with `getStruct`, then scalars.
     let origin: StructValue = out.getStruct(0)?;
     Ok((origin.get(0)?, origin.get(1)?, out.get(1)?))
   }).expect("nested by-value failed");

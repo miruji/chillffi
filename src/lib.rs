@@ -9,7 +9,7 @@
 //! # Platform support
 //!
 //! Unix-like OSes and Windows (MSVC toolchain — `libffi-sys` has no `gnu` build).
-//! On Unix a clone is a `fork` of the main zygote; on Windows it's a fresh
+//! On Unix a clone is a `fork` of the `Main zygote`; on Windows it's a fresh
 //! process re-running the same executable, since there is no `fork`.
 //!
 //! # Quick start
@@ -19,19 +19,19 @@
 //!
 //! fn main() -> ()
 //! {
-//!   // Perform an FFI call inside an isolated context using a macro
+//!   // Perform an FFI call inside an isolated context using a macro.
 //!   let result: f64 = ffi!(|scope| {
-//!     // Dynamically load the system library, bound to this scope
+//!     // Dynamically load the system library, bound to this scope.
 //!     let libm: Library = scope.load("libm.so.6")?;
 //!   
-//!     // Call the "sqrt" function, specifying the expected return type
+//!     // Call the `sqrt` function, specifying the expected return type.
 //!     libm.call("sqrt").arg::<f64>(4.0).result()
 //!     
-//!     // Here libm will be automatically cleared due to drop() when exiting the closure.
-//!     // You can also do this manually via drop(libm) or libm.unload()?
+//!     // Here `libm` will be automatically cleared due to `drop()` when exiting the closure.
+//!     // You can also do this manually via `drop(libm)` or `libm.unload()?`.
 //!   }).expect("FFI call failed");
 //!
-//!   // Process the typed result
+//!   // Process the typed result.
 //!   println!("sqrt(4.0) = {}", result);
 //!   assert!((result - 2.0).abs() < f64::EPSILON, "sqrt(4.0) != 2.0");
 //! }
@@ -47,12 +47,12 @@
 //!
 //! fn main() -> ()
 //! {
-//!   // clock_gettime(CLOCK_REALTIME, &timespec) — struct out-param via Alloc/ReadMemory,
-//!   // the case a plain Pointer can't cover on its own.
+//!   // `clock_gettime(CLOCK_REALTIME, &timespec)` — struct out-param via `Alloc`/`ReadMemory`,
+//!   // the case a plain `Pointer` can't cover on its own.
 //!   let (secs, nanos): (i64, i64) = ffi!(|scope| {
 //!     let libc: Library = scope.load("libc.so.6")?;
 //!
-//!     // struct timespec { time_t tv_sec; long tv_nsec; } — 16 bytes on x86_64 Linux
+//!     // `struct timespec { time_t tv_sec; long tv_nsec; }` — `16 bytes` on `x86_64 Linux`.
 //!     let mem: AllocatedMemory = scope.alloc(16)?;
 //!
 //!     libc.call("clock_gettime")
@@ -88,7 +88,7 @@
 //! This is all because FFI requires a manual bridge and it is not always
 //! possible to make one.
 //!
-//! **chillffi** works on a different principle — you can write any FFI code
+//! `chillffi` works on a different principle — you can write any FFI code
 //! inside isolated blocks. Because FFI should not be scattered throughout your
 //! code — this is an unsafe approach. Therefore, we write it in isolation and
 //! preferably briefly, only when necessary.
@@ -232,11 +232,11 @@ macro_rules! ffi
       let zygote: $crate::__ffiInternal::ClonedZygote = 
         $crate::__ffiInternal::ClonedZygote::getMeClone()?;
  
-      // Registering the clone-zygote in the current thread's ZygoteStack
+      // Registering the clone-zygote in the current thread's `ZygoteStack`
       let _guard: $crate::__ffiInternal::ZygoteGuard = 
         $crate::__ffiInternal::ZygoteGuard::enter(zygote);
  
-      // `ScopeGuard` lives strictly within the boundaries of this block; $scopeName borrows it.
+      // `ScopeGuard` lives strictly within the boundaries of this block; `$scopeName` borrows it.
       let _scopeGuard: $crate::__ffiInternal::ScopeGuard = $crate::__ffiInternal::ScopeGuard::new();
       let $scopeName = _scopeGuard.scope();
  

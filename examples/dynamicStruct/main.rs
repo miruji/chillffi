@@ -37,14 +37,14 @@ fn readDynamicStruct() -> ()
 
     #[cfg(unix)]
     let parsed: (i64, i64) = {
-      // struct timespec { time_t tv_sec; long tv_nsec; }
+      // `struct timespec { time_t tv_sec; long tv_nsec; }`
       let fields: DynamicList = Scope::readDynamicStruct(mem.address(), &[Type::I64, Type::I64])?;
       (fields.get(0)?, fields.get(1)?)
     };
 
     #[cfg(windows)]
     let parsed: (i64, i64) = {
-      // FILETIME { u64 ticks }
+      // `FILETIME { u64 ticks }`
       let fields: DynamicList = Scope::readDynamicStruct(mem.address(), &[Type::U64])?;
       let ticks: u64 = fields.get(0)?;
       let sinceEpoch: u64 = ticks.saturating_sub(FileTimeUnixEpoch);
@@ -61,7 +61,7 @@ fn readDynamicStruct() -> ()
 /// struct Data { int size; int *values; };
 /// void process(struct Data *data);
 /// ```
-/// Runtime layout, `allocStruct` + `writeDynamicStruct`.
+/// `Runtime` layout, `allocStruct` + `writeDynamicStruct`.
 fn structAsCallParameter() -> ()
 {
   let dataShape: Vec<Type> = vec![Type::I32, Type::Pointer];
@@ -83,7 +83,7 @@ fn structAsCallParameter() -> ()
 
     lib.call("process").arg(dataMem.asPointer()).void()?;
 
-    // dataMem/valuesMem free themselves (Drop) when this block ends — process()
+    // `dataMem`/`valuesMem` free themselves (`Drop`) when this block ends — `process()`
     // only read from `data`, it never took ownership of the allocation.
     lib.call("getSum").result()
   }).expect("dynamic struct parameter failed");
@@ -115,9 +115,9 @@ fn structAsCallResult() -> ()
       .map(|b| i32::from_ne_bytes(*b))
       .collect();
 
-    // process() malloc'd both the struct and its values array — free both
-    // through the C side's own freeData(), since only the C side knows the
-    // true allocation shape (here, that `values` was a separate malloc).
+    // `process()` `malloc`'d both the struct and its values array — free both
+    // through the C side's own `freeData()`, since only the C side knows the
+    // true allocation shape (here, that `values` was a separate `malloc`).
     lib.call("freeData").arg(dataPtr).void()?;
 
     Ok(values)

@@ -69,8 +69,8 @@ fn writeMemory() -> ()
 // ===============================================================================================
 
 /// Checks that [`Scope::allocStruct`] resolves the correct ABI-aware byte
-/// size for a shape mixing a 4-byte field with an 8-byte pointer field —
-/// on x86_64 that's 16 bytes (4 + 4 padding + 8), not the naively summed 12.
+/// size for a shape mixing a `4-byte` field with an `8-byte` pointer field —
+/// on `x86_64` that's `16 bytes` (4 + 4 padding + 8), not the naively summed `12`.
 #[test]
 fn allocStructResolvesLayoutSize() -> ()
 {
@@ -109,7 +109,7 @@ fn writeThenReadDynamicStruct() -> ()
 // ===============================================================================================
 
 /// Checks that `Scope::setReadErrno(true)` makes a plain `.result()` call
-/// (no `.errno()` on the call itself) surface errno via `Scope::lastErrno()`.
+/// (no `.errno()` on the call itself) surface `errno` via `Scope::lastErrno()`.
 #[test]
 fn scopeDefaultEnablesErrno() -> ()
 {
@@ -120,7 +120,7 @@ fn scopeDefaultEnablesErrno() -> ()
       libc.call(OpenSymbolName)
         .arg(c"/no/such/chillffi/scope/path")
         .arg::<i32>(0 /* O_RDONLY */)
-        .result()?; // relies on the scope default, not .errno()
+        .result()?; // relies on the scope default, not `.errno()`.
     assert_eq!(fd, -1);
     Ok(Scope::lastErrno())
   }).expect("scope errno default test failed");
@@ -135,15 +135,15 @@ fn scopeDefaultEnablesErrno() -> ()
 fn allocAligned() -> ()
 {
   ffi!(|scope| {
-    // 16-byte alignment (typical for SSE)
+    // `16-byte` alignment (typical for `SSE`).
     let mem16: AllocatedMemory = scope.allocAligned(64, 16)?;
     assert_eq!(mem16.address() % 16, 0, "16-byte alignment not met");
 
-    // 32-byte alignment (typical for AVX)
+    // `32-byte` alignment (typical for `AVX`).
     let mem32: AllocatedMemory = scope.allocAligned(64, 32)?;
     assert_eq!(mem32.address() % 32, 0, "32-byte alignment not met");
 
-    // 64-byte alignment (typical for cache lines or AVX-512)
+    // `64-byte` alignment (typical for cache lines or `AVX-512`).
     let mem64: AllocatedMemory = scope.allocAligned(64, 64)?;
     assert_eq!(mem64.address() % 64, 0, "64-byte alignment not met");
 
@@ -165,15 +165,15 @@ fn scopeRetention() -> ()
     let ffiScope: FFIScope = FFIScope::enter()?;
     let scope: Scope<'_> = ffiScope.scope();
 
-    // 1. load libm, call sqrt(9.0) — shares the same zygote.
+    // 1. load `libm`, call `sqrt(9.0)` — shares the same zygote.
     let libm: Library = scope.load(LibmPath)?;
     let r1: f64 = libm.call("sqrt").arg::<f64>(9.0).result()?;
 
-    // 2. load libc, call abs(-7) on the SAME zygote clone.
+    // 2. load `libc`, call `abs(-7)` on the same zygote clone.
     let libc: Library = scope.load(LibcPath)?;
     let _abs: i32 = libc.call("abs").arg::<i32>(-7).result()?;
 
-    // 3. scope.alloc + writeMemory + strlen — AllocatedMemory<'g> is
+    // 3. `scope.alloc` + `writeMemory` + `strlen` — `AllocatedMemory<'g>` is
     // bounded by `ffiScope` (via `scope`), proving the 'g lifetime is real.
     let mem: AllocatedMemory = scope.alloc(32)?;
     Scope::writeMemory(mem.address(), c"retained")?;
@@ -190,10 +190,10 @@ fn scopeRetention() -> ()
 
 // ===============================================================================================
 
-/// Below `sizeof(void*)` (8 on x86_64), an odd alignment is silently
+/// Below `sizeof(void*)` (`8` on `x86_64`), an odd alignment is silently
 /// bumped up to the minimum rather than rejected — so this must pick an
-/// alignment *above* that floor to actually exercise the "not a power of
-/// 2" rejection in `AllocAligned`'s handler.
+/// alignment above that floor to actually exercise the `not a power of 2`
+/// rejection in `AllocAligned`'s handler.
 #[test]
 fn allocAlignedRejectsNonPowerOfTwoAlignment() -> ()
 {
@@ -213,13 +213,13 @@ fn allocAlignedRejectsNonPowerOfTwoAlignment() -> ()
 fn noErrnoOverridesScopeDefault() -> ()
 {
   let errno: Option<i32> = ffi!(|scope| {
-    scope.setReadErrno(true); // scope default: capture errno
+    scope.setReadErrno(true); // scope default: capture `errno`.
     let libc: Library = scope.load(LibcPath)?;
     let fd: i32 =
       libc.call(OpenSymbolName)
         .arg(c"/no/such/chillffi/noErrno/path")
         .arg::<i32>(0 /* O_RDONLY */)
-        .noErrno() // per-call override should win over the scope default
+        .noErrno() // per-call override should win over the scope default.
         .result()?;
     assert_eq!(fd, -1);
     Ok(Scope::lastErrno())
@@ -231,7 +231,7 @@ fn noErrnoOverridesScopeDefault() -> ()
 // ===============================================================================================
 
 /// `Scope::load` resolves scope search paths before falling back to the
-/// global ones. Two directories hold a file with the *same* name — the
+/// global ones. Two directories hold a file with the same name — the
 /// global one holds garbage bytes, the scope one holds a real, valid
 /// `.so` (reused from the `paths` example, built by `build.rs`). If the
 /// global path won instead, the load below would fail with
@@ -279,7 +279,7 @@ fn dynamicListGetOutOfBoundsErrs() -> ()
   let err: FFIError = ffi!(|scope| {
     let mem: AllocatedMemory = scope.allocStruct(&[Type::I32])?;
     let fields: DynamicList = Scope::readDynamicStruct(mem.address(), &[Type::I32])?;
-    Ok(fields.get::<i64>(5)) // only field 0 exists
+    Ok(fields.get::<i64>(5)) // only field `0` exists.
   }).expect("ffi block failed")
     .expect_err("reading an out-of-bounds field index should fail");
 
@@ -310,13 +310,13 @@ fn callPointerAndCallvPointerRoundtrip() -> ()
     libc.call("signal").arg::<i32>(SignalNumber).arg(handler).void()?;
     let old: Pointer = libc.call("signal").arg::<i32>(SignalNumber).arg(Pointer(0)).result()?;
 
-    // callvPointer: call the raw address directly.
+    // `callvPointer`: call the raw address directly.
     scope.callvPointer(old, vec![Arg::from(11i32)])?;
     let firstRead: i32 = i32::from_ne_bytes(mem.read()?.try_into().unwrap());
     assert_eq!(firstRead, 11);
 
-    // callPointerErrno: same address, forcing errno capture even though
-    // this particular handler never touches errno — proves the flag
+    // `callPointerErrno`: same address, forcing `errno` capture even though
+    // this particular handler never touches `errno` — proves the flag
     // alone doesn't break an otherwise-normal call.
     let _: () = scope.callPointerErrno(old, vec![Arg::from(22i32)])?;
     let secondRead: i32 = i32::from_ne_bytes(mem.read()?.try_into().unwrap());

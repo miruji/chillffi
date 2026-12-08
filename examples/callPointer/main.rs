@@ -8,7 +8,7 @@ use chillffi::ffi;
 use chillffi::ffi::types::primitive::{Callback, Pointer};
 // =================================================================================================
 
-/// `callPointer` / `callvPointer!` — call a known address, no dlopen involved.
+/// `callPointer` / `callvPointer!` — call a known address, no `dlopen` involved.
 fn main() -> ()
 {
   callvPointerOnSignalReturnedHandler();
@@ -26,15 +26,15 @@ fn callvPointerOnSignalReturnedHandler() -> ()
       println!("[handler] called directly via callvPointer!, signum = {signum}");
     });
 
-    // Install it. The signal is never raised — signal() only stores and
+    // Install it. The signal is never raised — `signal()` only stores and
     // returns pointers, delivery is irrelevant here.
     libc.call("signal").arg::<i32>(SignalNumber).arg(handler).void()?;
 
-    // Restore SIG_DFL and capture what signal() reports as "previous" —
+    // Restore SIG_DFL and capture what `signal()` reports as `previous` —
     // has to be the exact address just installed above.
     let old: Pointer = libc.call("signal").arg::<i32>(SignalNumber).arg(Pointer(0)).result()?;
 
-    // Call that address directly, bypassing signal() entirely.
+    // Call that address directly, bypassing `signal()` entirely.
     callvPointer!(scope, old, SignalNumber)?;
 
     Ok(())

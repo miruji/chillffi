@@ -31,8 +31,8 @@ fn sprintfVariadic() -> ()
       .arg::<i32>(42)       // %d
       .result()?;
 
-    // mem.read() returns the whole allocation (junk after NUL).
-    // sprintf's return value is the exact length of the formatted string.
+    // `mem.read()` returns the whole allocation (junk after `NUL`).
+    // `sprintf`'s return value is the exact length of the formatted string.
     let bytes: Vec<u8> = mem.read()?;
     let text: String = String::from_utf8(bytes[..written as usize].to_vec())
       .expect("sprintf output must be valid UTF-8");

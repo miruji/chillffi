@@ -12,7 +12,7 @@ fn read() -> ()
     let mem: AllocatedMemory = scope.alloc(8)?;
 
     let libc: Library = scope.load(LibcPath)?;
-    // void *memset(void *s, int c, size_t n) — fills 8 bytes with 0xAB
+    // `void *memset(void *s, int c, size_t n)` — fills `8 bytes` with `0xAB`.
     libc.call("memset")
       .arg(mem.asPointer())
       .arg::<i32>(0xAB)
@@ -45,7 +45,7 @@ fn write() -> ()
 
 // ===============================================================================================
 
-/// A simple C-like struct for readStruct/writeStruct.
+/// A simple C-like struct for `readStruct`/`writeStruct`.
 #[repr(C)]
 #[derive(Copy, Clone, Pod, Zeroable, Debug, PartialEq)]
 struct TestStruct
@@ -54,7 +54,7 @@ struct TestStruct
   b: i64
 }
 
-/// readStruct and writeStruct roundtrip.
+/// `readStruct` and `writeStruct` roundtrip.
 #[test]
 fn readWriteStruct() -> ()
 {
@@ -73,7 +73,7 @@ fn readWriteStruct() -> ()
   assert_eq!(original, read, "readStruct should return what was written");
 }
 
-/// Only memset, without a subsequent read.
+/// Only `memset`, without a subsequent read.
 #[test]
 fn memsetOnly() -> ()
 {
@@ -89,14 +89,14 @@ fn memsetOnly() -> ()
 }).expect("memset-only failed");
 }
 
-/// readStruct from a memset-filled buffer.
+/// `readStruct` from a `memset`-filled buffer.
 #[test]
 fn readStructFromMemset() -> ()
 {
   let result: TestStruct = ffi!(|scope| {
     let mem: AllocatedMemory = scope.alloc(size_of::<TestStruct>())?;
 
-    // Use memset to fill with a known pattern first
+    // Use `memset` to fill with a known pattern first
     let libc: Library = scope.load(LibcPath)?;
     libc.call("memset")
       .arg(mem.asPointer())
@@ -111,9 +111,8 @@ fn readStructFromMemset() -> ()
   assert_eq!(result.b, 0xFFFFFFFFFFFFFFFFu64 as i64, "i64 should be 0xFFFFFFFFFFFFFFFF");
 }
 
-/// readStruct via an FFI call into the OS wall clock: `clock_gettime` on
-/// Unix, `GetSystemTimeAsFileTime` on Windows — different layout, same
-/// readStruct.
+/// `readStruct` via an FFI call into the OS wall clock: `clock_gettime` on
+/// Unix, `GetSystemTimeAsFileTime` on Windows — different layout, same `readStruct`.
 #[test]
 fn readStructFromFFI() -> ()
 {
@@ -171,7 +170,7 @@ fn readStructBufferTooSmall() -> ()
   use crate::ffi::errors::FFIError;
 
   let err: FFIError = ffi!(|scope| {
-    // TestStruct is 16 bytes; this buffer is only 4.
+    // `TestStruct` is `16 bytes`; this buffer is only 4.
     let mem: AllocatedMemory = scope.alloc(4)?;
     Ok(mem.readStruct::<TestStruct>())
   }).expect("ffi block failed")

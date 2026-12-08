@@ -9,11 +9,17 @@
 // A C function returning a pointer to a
 // struct it allocated dynamically on the heap.
 
+// =====================================================================================================================
+
+// todo desc
 struct Data {
   int size;
   int *values;
 };
 
+// =====================================================================================================================
+
+// todo desc
 ChillffiExport struct Data *process(void) {
   struct Data *data = malloc(sizeof(struct Data));
   data->size = 3;
@@ -24,8 +30,11 @@ ChillffiExport struct Data *process(void) {
   return data;
 }
 
+// todo desc
 ChillffiExport void freeData(struct Data *data) {
   if (!data) return;
   free(data->values);
   free(data);
 }
+
+// =====================================================================================================================

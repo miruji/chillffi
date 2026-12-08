@@ -24,7 +24,7 @@ compile_error!("chillffi supports Unix-like OSes and Windows only");
 /// Process id, normalized to what `std::process::Child::id` already returns.
 pub type ProcessId = u32;
 
-/// posix_memalign / _aligned_malloc both require at least a pointer's worth.
+/// `posix_memalign` / `_aligned_malloc` both require at least a pointer's worth.
 pub const MinAlignment: usize = size_of::<*mut core::ffi::c_void>();
 
 // =================================================================================================

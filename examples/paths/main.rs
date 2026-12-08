@@ -17,7 +17,7 @@ fn main() -> ()
 
 // =================================================================================================
 
-/// Path with '/' — goes straight to dlopen, PathResolver is skipped.
+/// Path with '/' — goes straight to `dlopen`, `PathResolver` is skipped.
 fn rawPath() -> ()
 {
   let result: Pointer = ffi!(|scope| {

@@ -9,6 +9,9 @@
 // A C function that takes a
 // pointer to a struct built by the caller.
 
+// =====================================================================================================================
+
+// todo desc
 struct Data {
   int size;
   int *values;
@@ -16,6 +19,9 @@ struct Data {
 
 static int lastSum = 0;
 
+// =====================================================================================================================
+
+// todo desc
 ChillffiExport void process(struct Data *data) {
   int sum = 0;
   for (int i = 0; i < data->size; i++) {
@@ -24,6 +30,9 @@ ChillffiExport void process(struct Data *data) {
   lastSum = sum;
 }
 
+// todo desc
 ChillffiExport int getSum(void) {
   return lastSum;
 }
+
+// =====================================================================================================================

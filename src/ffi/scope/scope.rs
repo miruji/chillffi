@@ -21,8 +21,8 @@ pub struct HeavyStack
   /// Local path resolver for the current scope.
   pathResolver: Option<PathResolver>,
   
-  /// Scope-level override for errno capture — see [`Scope::setReadErrno`].
-  /// `None` means "no scope override, fall through to the global default".
+  /// Scope-level override for `errno` capture — see [`Scope::setReadErrno`].
+  /// `None` means no scope override, fall through to the global default.
   readErrno: Option<bool>
 }
 
@@ -71,9 +71,9 @@ thread_local!{
   static ScopeStack: RefCell<Vec<*const ScopeGuard>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Reads the innermost active scope's errno-capture override, if any was set
+/// Reads the innermost active scope's `errno`-capture override, if any was set
 /// via [`Scope::setReadErrno`]. `None` if there's no active scope, or none
-/// was set — same "peek the thread-local stack" shape as `resolveGlobal`,
+/// was set — same peek the `thread-local` stack shape as `resolveGlobal`,
 /// just scoped instead of global, and without needing a live `Scope<'g>` handle
 /// (used by [`crate::ffi::library::resolveReadErrno`] from `CallBuilder`, which
 /// only has a `Library<'g>`, not the `Scope<'g>` that created it).
@@ -129,7 +129,7 @@ impl<'g> Scope<'g>
 
   /// Overrides `errno` capture for every call made through this scope.
   ///
-  /// When enabled, the errno left by the call is read inside the clone right
+  /// When enabled, the `errno` left by the call is read inside the clone right
   /// after it returns, and becomes available via [`Scope::lastErrno`] (plus
   /// [`Scope::lastOsError`] on Windows). Calls that did not ask for capture —
   /// and non-call operations — leave it as `None`.
@@ -172,7 +172,7 @@ impl<'g> Scope<'g>
   {
     let stack: &mut Option<HeavyStack> = unsafe{ &mut *self.guard.inner.get() };
 
-    // Initialization of the heavy stack happens only on the first call to alloc()
+    // Initialization of the heavy stack happens only on the first call to `alloc()`.
     if stack.is_none() {
       *stack = Some(HeavyStack{
         pathResolver: None,
@@ -180,7 +180,7 @@ impl<'g> Scope<'g>
       });
     }
 
-    // Memory allocation through zigot
+    // Memory allocation through `zygot`.
     match sendRawRequest(FFIRequest::Alloc { length })? {
       Value::Pointer(address) => Ok(AllocatedMemory::new(address, length)),
       _ => Err(FFIError::Other("Alloc did not return a pointer".to_string()))
@@ -221,15 +221,15 @@ impl<'g> Scope<'g>
   /// Allocates `length` bytes in the clone's heap with the specified `alignment`.
   ///
   /// Uses `posix_memalign` under the hood, so `alignment` must be a power of 2
-  /// and at least the size of a `void*` (typically 8 bytes on 64-bit systems).
+  /// and at least the size of a `void*` (typically `8 bytes` on `64-bit` systems).
   ///
-  /// This is essential for SIMD types like `__m128` that require 16/32/64-byte alignment,
+  /// This is essential for SIMD types like `__m128` that require `16/32/64-byte` alignment,
   /// which regular `malloc` (and therefore `alloc`) does not guarantee.
   pub fn allocAligned(&self, length: usize, alignment: usize) -> Result<AllocatedMemory<'g>, FFIError>
   {
     let stack: &mut Option<HeavyStack> = unsafe{ &mut *self.guard.inner.get() };
 
-    // Initialization of the heavy stack happens only on the first call to alloc()
+    // Initialization of the heavy stack happens only on the first call to `alloc()`.
     if stack.is_none() {
       *stack = Some(HeavyStack{
         pathResolver: None,
@@ -237,7 +237,7 @@ impl<'g> Scope<'g>
       });
     }
 
-    // Memory allocation through zygote with alignment
+    // Memory allocation through `zygote` with alignment.
     match sendRawRequest(FFIRequest::AllocAligned { length, alignment })? {
       Value::Pointer(address) => Ok(AllocatedMemory::new(address, length)),
       _ => Err(FFIError::Other("AllocAligned did not return a pointer".to_string()))
@@ -315,8 +315,8 @@ impl<'g> Scope<'g>
   // ===============================================================================================
 
   /// Calls a raw function pointer directly — no `dlopen`/`dlsym`, the address
-  /// is already known. Typical source: a pointer *returned* by a previous
-  /// call (C ABI functions returning function pointers exist — e.g. libc's
+  /// is already known. Typical source: a pointer returned by a previous
+  /// call (C ABI functions returning function pointers exist — e.g. `libc`'s
   /// `signal()` both takes and returns one), or read out of a dispatch table
   /// via `readMemory`.
   pub fn callPointer<T: FfiPrimitive>(
@@ -340,7 +340,7 @@ impl<'g> Scope<'g>
     self.callPointer::<()>(pointer, args)
   }
 
-  /// Same as `callPointer`, but forces errno capture for this specific call —
+  /// Same as `callPointer`, but forces `errno` capture for this specific call —
   /// no builder to chain `.errno()` onto, since `callPointer` skips `CallBuilder`
   /// entirely. Read it back via [`Scope::lastErrno`].
   #[inline]
@@ -376,7 +376,7 @@ impl<'g> Scope<'g>
     T::fromFfiValue(Arg(raw))
   }
 
-  /// Returns the errno captured by the most recent call on this thread, if
+  /// Returns the `errno` captured by the most recent call on this thread, if
   /// that call's effective policy asked for it (see `setReadErrno`,
   /// `CallBuilder::errno`, [`crate::errnoPolicy::setGlobalReadErrno`]) —
   /// `None` otherwise, including right after any non-call operation.
@@ -388,7 +388,7 @@ impl<'g> Scope<'g>
 
   /// OS error code captured alongside [`Scope::lastErrno`], under the same
   /// `readErrno` flag. On Windows this is `GetLastError()` — the channel
-  /// most Win32 functions actually report failure through. Always `None`
+  /// most `Win32` functions actually report failure through. Always `None`
   /// on Unix.
   #[inline]
   pub fn lastOsError() -> Option<u32>
@@ -424,7 +424,7 @@ impl<'g> Scope<'g>
 
 impl<'g> Drop for Scope<'g>
 {
-  /// Pops this scope from the thread-local ScopeStack.
+  /// Pops this scope from the `thread-local` `ScopeStack`.
   fn drop(&mut self) -> ()
   {
     ScopeStack.with(|s| { s.borrow_mut().pop() });
@@ -436,13 +436,13 @@ impl<'g> Drop for Scope<'g>
 /// RAII owner of an isolated FFI execution context.
 ///
 /// Created by [`FFIScope::enter`]. Holds:
-/// - a cloned zygote process and its IPC socket — any FFI operation sent
+/// - a cloned zygote process and its `IPC` socket — any FFI operation sent
 ///   through this thread's stack lands in this clone,
 /// - an internal `ScopeGuard` that anchors the `'g` lifetime of [`Scope`],
 ///   [`AllocatedMemory<'g>`] and [`Library<'g>`].
 ///
 /// On drop: the zygote is killed, the guard is released, and any
-/// [`AllocatedMemory<'g>`] / [`Library<'g>`] still alive is *not* freed
+/// [`AllocatedMemory<'g>`] / [`Library<'g>`] still alive is not freed
 /// automatically (their own `Drop` runs only while `'g` is still valid — by
 /// construction it has been, because we are now at the end of the borrow).
 ///
@@ -455,7 +455,7 @@ impl<'g> Drop for Scope<'g>
 /// interpreter, or code generated from another language.
 pub struct FFIScope
 {
-  /// RAII handle that keeps the cloned zygote on the thread-local stack
+  /// RAII handle that keeps the cloned zygote on the `thread-local` stack
   /// for as long as we are alive.
   _zygote: ZygoteGuard,
   
@@ -468,7 +468,7 @@ impl FFIScope
 {
   /// Enters a new isolated FFI context: forks a fresh zygote clone and
   /// prepares a scope guard. Returns an error if the global zygote has
-  /// not been initialized or if the fork / IPC handshake fails.
+  /// not been initialized or if the `fork` / `IPC` handshake fails.
   pub fn enter() -> Result<Self, FFIError>
   {
     let zygote: ClonedZygote = ClonedZygote::getMeClone()?;

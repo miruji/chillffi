@@ -9,8 +9,8 @@ use chillffi::ffi::types::Type;
 
 /// By-value structures: pass and return C structs without an out-parameter pointer.
 ///
-/// Covers register-sized structs, large structs (>16 bytes on x86_64 SysV),
-/// and nested structs — all going through libffi's ABI classification.
+/// Covers register-sized structs, large structs (`>16 bytes` on `x86_64 SysV`),
+/// and nested structs — all going through `libffi`'s ABI classification.
 fn main() -> ()
 {
   pointSum();
@@ -30,7 +30,7 @@ fn pointSum() -> ()
     scope.addSearchPath("examples/byValueStruct");
     let lib: Library = scope.load(platformExt!("libbyvalue"))?;
 
-    // struct Point { i32 x; i32 y; } — field types inferred from the Args.
+    // `struct Point { i32 x; i32 y; }` — field types inferred from the `Args`.
     let point: StructValue = StructValue::new([
       Arg::from(10i32),
       Arg::from(32i32),
@@ -57,7 +57,7 @@ fn pointTranslate() -> ()
       Arg::from(2i32),
     ]);
 
-    // Layout must match the C definition of struct Point.
+    // Layout must match the C definition of struct `Point`.
     let out: StructValue = lib
       .call("pointTranslate")
       .arg(point)
@@ -72,8 +72,8 @@ fn pointTranslate() -> ()
   println!("ok: pointTranslate(by-value) -> ({x}, {y})");
 }
 
-/// Struct larger than 16 bytes — on x86_64 SysV this goes via memory/stack
-/// rather than registers; libffi handles the ABI classification.
+/// Struct larger than `16 bytes` — on `x86_64 SysV` this goes via memory/stack
+/// rather than registers; `libffi` handles the ABI classification.
 ///
 /// `struct Big { double a, b, c; int32_t tag; }` → `bigSum` / `bigScale`.
 fn bigStruct() -> ()
@@ -82,8 +82,8 @@ fn bigStruct() -> ()
     scope.addSearchPath("examples/byValueStruct");
     let lib: Library = scope.load(platformExt!("libbyvalue"))?;
 
-    // struct Big { f64 a; f64 b; f64 c; i32 tag; } — padding after tag is
-    // filled by structLayout / libffi, not by the caller.
+    // `struct Big { f64 a; f64 b; f64 c; i32 tag; }` — padding after tag is
+    // filled by `structLayout` / `libffi`, not by the caller.
     let big: StructValue = StructValue::new([
       Arg::from(1.5f64),
       Arg::from(2.5f64),
@@ -131,7 +131,7 @@ fn nestedStruct() -> ()
     scope.addSearchPath("examples/byValueStruct");
     let lib: Library = scope.load(platformExt!("libbyvalue"))?;
 
-    // Nested { Point { i32, i32 }, f32 } — inner StructValue becomes one field.
+    // `Nested { Point { i32, i32 }, f32 }` — inner `StructValue` becomes one field.
     let nested: StructValue = StructValue::new([
       Arg::from(StructValue::new([Arg::from(3i32), Arg::from(4i32)])),
       Arg::from(2.5f32),
@@ -152,7 +152,7 @@ fn nestedStruct() -> ()
       Arg::from(1.5f32),
     ]);
 
-    // Return layout mirrors the C definition, including the nested Point.
+    // Return layout mirrors the C definition, including the nested `Point`.
     let out: StructValue = lib
       .call("nestedDouble")
       .arg(nested)
@@ -161,7 +161,7 @@ fn nestedStruct() -> ()
         Type::F32,
       ])?;
 
-    // Field 0 is itself a struct — pull it out with getStruct, then scalars.
+    // Field `0` is itself a struct — pull it out with `getStruct`, then scalars.
     let origin: StructValue = out.getStruct(0)?;
     Ok((origin.get(0)?, origin.get(1)?, out.get(1)?))
   }).expect("nestedDouble failed");

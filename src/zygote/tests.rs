@@ -3,7 +3,7 @@ use crate::ffi::errors::FFIError;
 use crate::platform::{platformExt, LibmPath};
 // ===============================================================================================
 
-/// The headline guarantee of this crate: a real SIGSEGV inside an
+/// The headline guarantee of this crate: a real `SIGSEGV` inside an
 /// isolated clone must surface as `Err`, never take down the process
 /// running this test. Uses `examples/isolation/crash.c`, built by
 /// `build.rs` for every `cargo build`/`cargo test`, not just `cargo run
@@ -25,7 +25,7 @@ fn segfaultIsIsolated() -> ()
   );
 }
 
-/// Same guarantee for `abort()` (SIGABRT) — a different signal, same boundary.
+/// Same guarantee for `abort()` (`SIGABRT`) — a different signal, same boundary.
 #[test]
 fn abortIsIsolated() -> ()
 {
@@ -43,10 +43,10 @@ fn abortIsIsolated() -> ()
   );
 }
 
-/// A crashed clone must not affect the main zygote: a completely
+/// A crashed clone must not affect the `Main zygote`: a completely
 /// unrelated `ffi!` block right after still succeeds. Each `ffi!` forks
-/// its own fresh clone from the always-alive main zygote — a crashed
-/// clone never touches the main zygote itself, so this needs no
+/// its own fresh clone from the always-alive `Main zygote` — a crashed
+/// clone never touches the `Main zygote` itself, so this needs no
 /// supervisor-restart delay to be meaningful.
 #[test]
 fn runtimeSurvivesAfterCrash() -> ()
@@ -70,10 +70,10 @@ fn runtimeSurvivesAfterCrash() -> ()
 // ===============================================================================================
 
 /// Repeated sequential `ffi!` blocks stress the control plane:
-/// each iteration does `SpawnClone` → IPC bootstrap → drop/kill.
-/// This is the minimal regression for the IPC race that previously
+/// each iteration does `SpawnClone` → `IPC bootstrap` → `drop`/`kill`.
+/// This is the minimal regression for the `IPC` race that previously
 /// appeared only under high test volume (many independent clones
-/// from one main zygote in a single process).
+/// from one `Main zygote` in a single process).
 #[test]
 fn sequentialCloneStress() -> ()
 {
@@ -97,11 +97,10 @@ fn sequentialCloneStress() -> ()
 }
 
 /// Concurrent `ffi!` from several threads is the scenario that
-/// exposed the original Darwin IPC bug (dead FD / "Bogus destination
-/// port" under parallel `SpawnClone`). Channels are created after
-/// `fork` and handed over via `IpcOneShotServer`; this test keeps
-/// pressure on that path so a regression cannot hide behind
-/// sequential-only runs.
+/// exposed the original `Darwin IPC` bug (dead `FD` / `Bogus destination port`
+/// under parallel `SpawnClone`). Channels are created after `fork` and
+/// handed over via `IpcOneShotServer`; this test keeps pressure on that
+/// path so a regression cannot hide behind sequential-only runs.
 #[test]
 fn concurrentCloneStress() -> ()
 {
@@ -138,9 +137,9 @@ fn concurrentCloneStress() -> ()
   }
 }
 
-/// Pure create/drop of clones without any FFI call.
-/// Isolates the control-plane path (`SpawnClone` + channel
-/// bootstrap + kill) from library loading and `libffi` work.
+/// Pure `create`/`drop` of clones without any FFI call.
+/// Isolates the control-plane path (`SpawnClone` + `channel`
+/// `bootstrap` + `kill`) from library loading and `libffi` work.
 #[test]
 fn rapidCloneCreateDrop() -> ()
 {

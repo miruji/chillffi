@@ -18,7 +18,7 @@ use chillffi::ffi::allocatedMemory::AllocatedMemory;
 #[derive(Copy, Clone, Pod, Zeroable, Debug)]
 struct Clock { secs: i64, nanos: i64 }
 
-/// Windows: `FILETIME` — one u64 of 100ns ticks since 1601-01-01.
+/// Windows: `FILETIME` — one `u64` of `100ns` ticks since 1601-01-01.
 #[cfg(windows)]
 #[repr(C)]
 #[derive(Copy, Clone, Pod, Zeroable, Debug)]
@@ -39,7 +39,7 @@ impl Clock
   }
 }
 
-/// Plain 16-byte POD used only for the write/read roundtrip below — not
+/// Plain `16-byte` POD used only for the write/read roundtrip below — not
 /// tied to any OS layout.
 #[repr(C)]
 #[derive(Copy, Clone, Pod, Zeroable, Debug, PartialEq)]

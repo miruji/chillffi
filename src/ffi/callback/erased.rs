@@ -19,7 +19,7 @@ impl ErasedCallable
   /// into the erased, dispatcher-facing callable.
   ///
   /// This is the only constructor [`ErasedCallable`] needs: a bit-copied
-  /// native closure is just "some [`State`] plus a way to call it", exactly
+  /// native closure is just some [`State`] plus a way to call it, exactly
   /// like any other [`State`] the macro could hand in, so there is no
   /// separate closure-specific path to maintain.
   pub fn fromStateAndFn<State: Send + 'static, Output: FfiPrimitive + 'static>(
@@ -58,7 +58,7 @@ struct StateFnAdapter<State: Send + 'static, Output: Primitive + 'static>
 impl<State: Send + 'static, Output: FfiPrimitive + 'static>
 Callable<DynamicList, Value> for StateFnAdapter<State, Output>
 {
-  /// Invokes the typed entry point and converts the result to a Value.
+  /// Invokes the typed entry point and converts the result to a `Value`.
   fn call(&self, args: DynamicList) -> Value
   {
     (self.typedFn)(&self.state, &args).toFfiValue().0

@@ -86,8 +86,8 @@ cc = "1.2"
 [dependencies]
 
 bincode = { version = "2.0.1", features = ["serde"] }
-# Provides binary serialization format for serde, used for efficient encoding
-# and decoding of IPC messages between isolated processes.
+# Provides binary serialization format for `serde`, used for efficient encoding
+# and decoding of `IPC` messages between isolated processes.
 
 libloading = { version = "0.9.0" }
 # Used for dynamic library loading (`libraryPath`)
@@ -96,13 +96,13 @@ libloading = { version = "0.9.0" }
 libffi = { version = "5.2.0" }
 # Provides dynamic calling of C functions with arbitrary signatures
 # (number and types of arguments, return type) at runtime.
-# Unlike statically hardcoded wrappers, libffi allows constructing
+# Unlike statically hardcoded wrappers, `libffi` allows constructing
 # a call on the fly based on a type description, which is good for FFI.
 
 libc = { version = "=1.0.0-alpha.4" }
 # Process control (`fork`/`kill`/`waitpid`, `dladdr`) and the raw allocator
 # (`malloc`/`posix_memalign`/`free`, `_aligned_malloc` on Windows) behind src/sys.
-# Also ENOENT and a couple of other constants used directly in tests.
+# Also `ENOENT` and a couple of other constants used directly in tests.
 
 serde = { version = "1.0.229", features = ["derive"] }
 # Serialization and deserialization of request and response structures.
@@ -129,7 +129,7 @@ ipc-channel = {
   package = "ipc-channel-ns",
   version = "=0.23.1"
 }
-# Cross-platform IPC:
+# Cross-platform `IPC`:
 # - Unix sockets + `SCM_RIGHTS` on Linux;
 # - Mach ports on macOS;
 # - Named pipes on Windows.

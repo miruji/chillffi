@@ -7,7 +7,7 @@ use bytemuck::{Pod, Zeroable};
 use std::marker::PhantomData;
 // =================================================================================================
 
-/// AllocatedMemory itself is needed when allocating memory on the Rust side;
+/// `AllocatedMemory` itself is needed when allocating memory on the Rust side;
 /// It is an RAII wrapper over memory allocated on the heap of the zygote
 /// clone via [`Scope::alloc`](crate::ffi::scope::Scope::alloc); Automatically sends a `Free` request 
 /// when going out of scope (`Drop`).
@@ -122,10 +122,14 @@ impl<'g> AllocatedMemory<'g>
       )));
     }
 
-    // pod_read_unaligned reads T by value from raw bytes.
-    // Safety is enforced at compile time by T: Pod (which guarantees
-    // no padding, no uninit, no Drop, no invalid bit patterns).
-    // If T has padding, derive(Pod) would fail and this wouldn't compile.
+    // `pod_read_unaligned` reads `T` by value from raw bytes.
+    //
+    // Safety is enforced at compile time by `T`:
+    //
+    // `Pod` (which guarantees no padding, no uninit, no `Drop`, no invalid bit patterns).
+    //
+    // If `T` has padding, `derive(Pod)` would fail and this wouldn't compile.
+    //
     Ok(bytemuck::pod_read_unaligned::<T>(&bytes[..expectedSize]))
   }
 
@@ -144,7 +148,7 @@ impl<'g> AllocatedMemory<'g>
       )));
     }
 
-    // Convert struct to bytes using bytemuck
+    // Convert struct to bytes using `bytemuck`.
     let bytes: &[u8] = bytemuck::bytes_of(value);
 
     sendRawRequest(FFIRequest::WriteMemory {

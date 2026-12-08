@@ -48,7 +48,7 @@ struct CallbackEntry
 
 /// Safety: the captured closure state is already provably `Send`
 /// (`Callable: Send`, `StateFnAdapter<State: Send, ...>`). The remaining
-/// state — `Closure`'s raw pointer into a fixed JIT-compiled mmap region,
+/// state — `Closure`'s raw pointer into a fixed JIT-compiled `mmap` region,
 /// plus `codePointer` — has no thread affinity and no non-atomic shared
 /// state; all access goes through `registry()`'s `Mutex`, which is what
 /// actually makes cross-thread hand-off sound, not single-threading.
@@ -70,7 +70,7 @@ thread_local!{
 
   /// Set by `invokeFFI` immediately after `cif.call()`, only when the request's
   /// `readErrno` asked for it — `None` otherwise, including for requests that
-  /// never reach `invokeFFI` at all (Alloc, Free, ReadMemory, ...).
+  /// never reach `invokeFFI` at all (`Alloc`, `Free`, `ReadMemory`, ...).
   ///
   /// `errno` lives inside this clone's memory and nothing else touches it
   /// between the C call and the read, same reasoning as `CallbackPanicked`.
@@ -87,15 +87,17 @@ thread_local!{
   };
 }
 
-/// Takes (and clears) the errno captured by the most recent call, if any.
+/// Takes (and clears) the `errno` captured by the most recent call, if any.
+/// 
 /// Called once per request by `zygote::handleRequest` to build the response —
-/// `None` means either the call didn't ask for errno, or this request wasn't a call at all.
+/// `None` means either the call didn't ask for `errno`, or this request wasn't a call at all.
 pub fn takeLastErrno() -> Option<i32>
 {
   LastErrno.take()
 }
 
 /// Takes (and clears) the OS error code captured by the most recent call.
+/// 
 /// `None` on every platform but Windows.
 pub fn takeLastOsError() -> Option<u32>
 {
@@ -129,7 +131,7 @@ extern "C" fn trampoline(
 
   // Invoke the Rust closure while catching panics to prevent unwinding across the C boundary.
   //
-  // On panic, we signal the thread-local flag and return a dummy `None` value 
+  // On panic, we signal the `thread-local` flag and return a dummy `None` value
   // so C code can gracefully resume (and eventually return control to our safe wrapper).
   let result: Value =
     std::panic::catch_unwind(
@@ -144,7 +146,7 @@ extern "C" fn trampoline(
 
 // =================================================================================================
 
-/// Maps a Value variant to its corresponding `libffi` C ABI type(s).
+/// Maps a `Value` variant to its corresponding `libffi` C ABI type(s).
 #[inline]
 fn toCifTypes(value: &Value) -> Result<Vec<LibffiType>, FFIError>
 {
@@ -182,10 +184,10 @@ fn toCifTypes(value: &Value) -> Result<Vec<LibffiType>, FFIError>
 
 /// Derives a `LibffiType` from a runtime [`Value`].
 ///
-/// Used when building CIF argument types for by-value structs whose shape
+/// Used when building `CIF` argument types for by-value structs whose shape
 /// is carried by the `Value` itself (each field knows its concrete variant).
 /// Nested `Value::Struct` fields are turned into nested `structure(...)` types
-/// recursively. `Value::String` is rejected — it expands to two CIF arguments
+/// recursively. `Value::String` is rejected — it expands to two `CIF` arguments
 /// and cannot appear as a single struct field.
 fn valueToLibffiType(value: &Value) -> Result<LibffiType, FFIError>
 {
@@ -264,11 +266,11 @@ fn valueToType(value: &Value) -> Result<Type, FFIError>
 
 // =================================================================================================
 
-/// Expands the number of *builder* arguments (what `.arg()` appended) into
+/// Expands the number of builder arguments (what `.arg()` appended) into
 /// the number of C ABI arguments that the first `nfixed` of them occupy on
-/// the CIF — `Value::String` alone occupies two (pointer + length), the
+/// the `CIF` — `Value::String` alone occupies two (pointer + length), the
 /// rest occupy one each — and validates the variadic boundary on the way:
-/// at least one fixed argument (libffi's `ffi_prep_cif_var` requires
+/// at least one fixed argument (`libffi`'s `ffi_prep_cif_var` requires
 /// `nfixedargs >= 1`) and no more fixed arguments than were actually passed.
 fn fixedCifArgsCount(args: &[Value], nfixed: usize) -> Result<usize, FFIError>
 {
@@ -325,7 +327,7 @@ impl From<&Type> for LibffiType
 ///
 /// # Memory Lifetime Constraint:
 /// All heap allocations for string buffers (`RawString`, `CString`, `String`) 
-/// are strictly temporary (transient) and guaranteed to be valid ONLY for the duration 
+/// are strictly temporary (transient) and guaranteed to be valid only for the duration 
 /// of the FFI call; When `prepareFFIArgs` storage goes out of scope, Rust automatically 
 /// reclaims all vector allocations. If the C side needs to retain this data beyond 
 /// the function execution, it must make its own deep copy (e.g., via `memcpy` or `strdup`).
@@ -399,7 +401,7 @@ fn prepareFFIArgs<'a>(
     }
   }
 
-  // Build the list of arguments for libffi
+  // Build the list of arguments for `libffi`.
   let mut argsFfi: Vec<Arg<'a>> = Vec::with_capacity(args.len());
   for (i, arg) in args.iter().enumerate()
   {
@@ -486,7 +488,7 @@ fn prepareFFIArgs<'a>(
 }
 
 /// Calls the C function by pointer
-/// and wraps the obtained raw result back into the Value enum.
+/// and wraps the obtained raw result back into the `Value` enum.
 ///
 /// If `readErrno` is set, `errno` is read right after this function's single
 /// `cif.call()` executes (whichever arm matched) — the only code between that
@@ -576,9 +578,9 @@ fn invokeFFI(
     }
   };
 
-  // Immediately after cif.call() (see the doc comment above), before
+  // Immediately after `cif.call()` (see the doc comment above), before
   // anything else in the caller's chain — including panic checking in
-  // invokeAtPointer — gets a chance to touch this clone's state.
+  // `invokeAtPointer` — gets a chance to touch this clone's state.
   if readErrno
   {
     LastErrno.set(Some(low::readErrno()));
@@ -598,7 +600,7 @@ fn downcastRef<T: 'static>(entry: &Box<dyn Any>) -> Result<&T, FFIError>
 
 // =================================================================================================
 
-/// Constructs a libffi `Cif` (Call Interface) defining the argument and return types.
+/// Constructs a `libffi` `Cif` (Call Interface) defining the argument and return types.
 fn buildCif(argTypes: &[Type], returnType: &Type) -> Result<Cif, FFIError>
 {
   let mut argsTypes: Vec<LibffiType> = Vec::with_capacity(argTypes.len());
@@ -630,7 +632,7 @@ fn readArg(ptr: *const c_void, t: &Type) -> Value
     Type::Bool => Value::Bool(unsafe{ *(ptr as *const u8) != 0 }),
     Type::Pointer => Value::Pointer(unsafe{ *(ptr as *const usize) }),
     Type::Struct(fields) =>
-      // Struct-typed callback arguments (e.g. a qsort-style comparator taking
+      // Struct-typed `callback` arguments (e.g. a `qsort`-style comparator taking
       // a struct by value): `ptr` points to the struct's own bytes, exactly
       // what `readStructAt` expects. No error channel exists at this C-ABI
       // boundary, so a malformed field list degrades to `Value::None` rather
@@ -641,8 +643,8 @@ fn readArg(ptr: *const c_void, t: &Type) -> Value
 
 // =================================================================================================
 
-/// Builds the libffi structure type for `fields` and returns each field's
-/// byte offset plus the struct's total size — both computed by libffi's
+/// Builds the `libffi` structure type for `fields` and returns each field's
+/// byte offset plus the struct's total size — both computed by `libffi`'s
 /// `ffi_get_struct_offsets` for the current platform ABI (padding,
 /// alignment, nested structs included), never assumed by hand here.
 fn structLayout(fields: &[Type]) -> Result<(Vec<usize>, usize), FFIError>
@@ -653,7 +655,7 @@ fn structLayout(fields: &[Type]) -> Result<(Vec<usize>, usize), FFIError>
     .struct_offsets(libffi::middle::ffi_abi_FFI_DEFAULT_ABI)
     .map_err(|e| FFIError::Other(format!("struct_offsets failed: {:?}", e)))?;
 
-  // Only valid to read after struct_offsets() — it's what lays the type out.
+  // Only valid to read after `struct_offsets()` — it's what lays the type out.
   let size: usize = unsafe{ (*ffiType.as_raw_ptr()).size };
   Ok((offsets, size))
 }
@@ -673,7 +675,7 @@ fn readStructAt(base: usize, fields: &[Type]) -> Result<Value, FFIError>
     {
       Type::Struct(nested) =>
         // Recurse directly so a layout error in a nested struct field propagates 
-        // as Err, instead of readArg's Value::None fallback.
+        // as `Err`, instead of `readArg`'s `Value::None` fallback.
         readStructAt(base + offset, nested)?,
       _ => readArg((base + offset) as *const c_void, field)
     });
@@ -784,7 +786,7 @@ pub fn executeFFI(
     }
 
     FFIRequest::AllocDynamicStruct { fields } => {
-      // Same layout math ReadDynamicStruct/WriteDynamicStruct already rely
+      // Same layout math `ReadDynamicStruct`/`WriteDynamicStruct` already rely
       // on — `size` here is the one this shape actually needs on this ABI,
       // not a hand-computed (and easily wrong) guess from the caller.
       let (_offsets, size): (Vec<usize>, usize) = structLayout(&fields)?;
@@ -792,16 +794,16 @@ pub fn executeFFI(
       if ptr.is_null() { return Err(FFIError::Other("allocation returned null".to_string())); }
       // Bundles pointer + resolved size into one response — the caller
       // needs both (`AllocatedMemory` tracks its own length) and doesn't
-      // have libffi's struct layout math available to recompute size itself.
+      // have `libffi`'s struct layout math available to recompute size itself.
       Ok(Value::Struct( Box::new([Value::Pointer(ptr as usize), Value::Usize(size)]) ))
     }
 
     FFIRequest::AllocAligned { length, alignment } => {
-      // posix_memalign / _aligned_malloc both require at least a pointer's worth
+      // `posix_memalign` / `_aligned_malloc` both require at least a pointer's worth.
       let align: usize =
         if alignment < low::MinAlignment { low::MinAlignment } else { alignment };
 
-      // alignment must be a power of 2 (and non-zero)
+      // alignment must be a power of 2 (and non-zero).
       if !align.is_power_of_two() {
         return Err(FFIError::Other("AllocAligned: alignment must be a power of 2".to_string()));
       }
@@ -834,7 +836,7 @@ pub fn executeFFI(
         return Err(FFIError::BadArgument("null pointer".to_string()));
       }
 
-      // Only RawString and CString payloads are accepted for memory writes.
+      // Only `RawString` and `CString` payloads are accepted for memory writes.
       //
       // todo Is this a limitation? Or is this a normal state.
       let bytes: &[u8] = match &value 
@@ -853,7 +855,7 @@ pub fn executeFFI(
     }
 
     FFIRequest::ReadDynamicStruct { pointer, fields } => {
-      // Reject a null pointer
+      // Reject a null pointer.
       if pointer == 0 {
         return Err(FFIError::BadArgument("null pointer".to_string()));
       }
@@ -878,7 +880,7 @@ pub fn executeFFI(
       let wrapper: ErasedCallable = decode(&bytes)
         .map_err(|e| FFIError::Other(format!("call decode failed: {e}")))?;
 
-      // Build the libffi call interface for the callback trampoline.
+      // Build the `libffi` call interface for the callback trampoline.
       let cif: Cif = buildCif(&argTypes, &returnType)?;
       let leaked: &mut CallbackWrapper = Box::leak(Box::new(CallbackWrapper {
         closure: wrapper,
@@ -898,7 +900,7 @@ pub fn executeFFI(
 
 /// Executes inside the forked zygote worker, not the Zygote itself;
 ///
-/// performs `dlopen` of a specific library and calls the function through libffi.
+/// performs `dlopen` of a specific library and calls the function through `libffi`.
 fn executeCall(
   libraryPath: String,
   functionName: String,
@@ -909,7 +911,7 @@ fn executeCall(
   fixedArgs: Option<usize>
 ) -> Result<Value, FFIError>
 {
-  // Check arguments for the presence of Value::None before building C ABI types
+  // Check arguments for the presence of `Value::None` before building C ABI types
   for (index, arg) in args.iter().enumerate() 
   {
     if matches!(arg, Value::None) {
@@ -919,10 +921,10 @@ fn executeCall(
     }
   }
 
-  // This code is executed in a clone of the main zygote;
+  // This code is executed in a clone of the `Main zygote`;
   // All resources will be automatically released when the process terminates.
 
-  // Retrieve the library from the cache or load it from disk on the first call
+  // Retrieve the library from the cache or load it from disk on the first call.
   if !cache.contains_key(&libraryPath) 
   {
     let lib: Library = unsafe{
@@ -936,7 +938,7 @@ fn executeCall(
   }
   let library: &Library = cache.get(&libraryPath).unwrap();
 
-  // Get the function pointer
+  // Get the function pointer.
   let functionPointer: *mut c_void = 
     unsafe{
       *library
@@ -950,7 +952,7 @@ fn executeCall(
 }
 
 /// Calls a raw function pointer directly — no `dlopen`/`dlsym`, the address
-/// is already known (typically a pointer previously *returned* by another
+/// is already known (typically a pointer previously returned by another
 /// FFI call, e.g. `signal()`'s return value, or a pointer read out of a
 /// dispatch table). Only meaningful within the same clone the pointer came
 /// from — same rules as `Value::Pointer`'s own lifetime.
@@ -968,9 +970,9 @@ fn executeCallPointer(
   invokeAtPointer(pointer, args, ffiResultType, readErrno, None)
 }
 
-/// Shared by `executeCall` (address resolved via `dlsym`) and
-/// `executeCallPointer` (a raw address handed to us directly) — everything
-/// past "we have a code address" is identical either way.
+/// Shared by `executeCall` (address resolved via `dlsym`) and `executeCallPointer`
+/// (a raw address handed to us directly) — everything past we have a code address
+/// is identical either way.
 fn invokeAtPointer(
   pointer: usize,
   args: Vec<Value>,
@@ -979,7 +981,7 @@ fn invokeAtPointer(
   fixedArgs: Option<usize>
 ) -> Result<Value, FFIError>
 {
-  // Check arguments for the presence of Value::None before building C ABI types
+  // Check arguments for the presence of `Value::None` before building C ABI types.
   for (index, arg) in args.iter().enumerate() 
   {
     if matches!(arg, Value::None) {
@@ -987,7 +989,7 @@ fn invokeAtPointer(
     }
   }
 
-  // Build argument types for CIF
+  // Build argument types for `CIF`.
   let mut argsTypes: Vec<LibffiType> = Vec::new();
   for arg in &args {
     argsTypes.extend(toCifTypes(arg)?);
@@ -995,19 +997,19 @@ fn invokeAtPointer(
 
   let returnType: LibffiType = LibffiType::from(&ffiResultType);
 
-  // Regular call: ffi_prep_cif. Variadic call: ffi_prep_cif_var — the same
+  // Regular call: `ffi_prep_cif`. Variadic call: `ffi_prep_cif_var` — the same
   // interface, additionally told how many of the leading C arguments are
-  // the fixed ones, so libffi can set up the va_arg machinery for the rest.
+  // the fixed ones, so `libffi` can set up the `va_arg` machinery for the rest.
   //
-  // Note: libffi-rs signature is try_new_variadic(args, fixed_args, result)
+  // Note: `libffi-rs` signature is `try_new_variadic(args, fixed_args, result)`
   // (args iterator first, then fixed count).
   let cif: Cif = match fixedArgs
   {
     Some(nfixed) =>
     {
       // `nfixed` counts builder arguments (what `.arg()` appended), while
-      // the CIF counts C ABI arguments — a Value::String alone occupies two
-      // of them (pointer + length) — so expand the first nfixed values.
+      // the `CIF` counts C ABI arguments — a `Value::String` alone occupies two
+      // of them (`pointer` + `length`) — so expand the first `nfixed` values.
       let nfixedCif: usize = fixedCifArgsCount(&args, nfixed)?;
       Cif::try_new_variadic(argsTypes, nfixedCif, returnType)
         .map_err(|e| FFIError::Other(format!("ffi_prep_cif_var failed: {e:?}")))?
@@ -1018,7 +1020,7 @@ fn invokeAtPointer(
   // Prepare storage for the values that the arguments will reference
   let mut storage: Vec<Box<dyn Any>> = Vec::with_capacity(args.len());
 
-  // Build the list of arguments for libffi
+  // Build the list of arguments for `libffi`
   let argsFfi: Vec<Arg> = prepareFFIArgs(&args, &mut storage)?;
 
   // Function call
@@ -1026,7 +1028,7 @@ fn invokeAtPointer(
   let ffiResult: Value = invokeFFI(&cif, codePointer, &argsFfi, &ffiResultType, readErrno)?;
 
   // A registered callback may have panicked mid-call (see `trampoline` +
-  // `CallbackPanicked`) — the C function still "completed" and ffiResult is
+  // `CallbackPanicked`) — the C function still `completed` and `ffiResult` is
   // whatever came out of that, but at least one comparison/predicate/etc.
   // ran on a default value instead of the real one. Don't hand back a
   // result the caller would trust as correct.
