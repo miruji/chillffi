@@ -167,13 +167,18 @@ in the published package.
 
 ### 🚩 Build Flags
 
-There are currently no additional build flags.
+There are currently 2 flags.
 
-There is only 1 flag, `docsrs`, and it is not included in `default`.
+- `autoInit` is included in `default` — it starts the Main Zygote from the
+`#[ctor]` entrypoint before `main()`.
 
+  Disable it (`--no-default-features`) when the host needs to initialize
+  the Main Zygote manually with an explicit initZygote call.
+
+- `docsrs` is not included in `default`.
 It is needed exclusively for building documentation on `docs.rs`.
 
-You do not need to enable it manually.
+Do not enable these flags manually unless necessary.
 
 ---
 

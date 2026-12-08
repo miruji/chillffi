@@ -52,18 +52,19 @@ You can also run them via `cargo run --example <name>`.
 
 > [!IMPORTANT]
 >
-> Examples and tests require the default functions (`autoInit`): the `#[ctor]` entry point
-> starts Main Zygote before the call to `main()`, so they do not require any additional explicit setup.
+> Examples and tests require using the `autoInit` flag by default: `#[ctor]` runs
+> Main Zygote before the call to `main()`, so they do not require any additional explicit setup.
 >
-> The `--no-default-features` flag is not intended for them — it exists for manual hosts
-> without their own `main()` function (`cdylib`: `python`, `node`, etc.), in which the host itself
-> registers the zygote launcher using two public commands (`setZygoteCommand` + `runAsZygoteNamed`).
+> The `--no-default-features` flag is not intended for them and you will get skips or an error.
+> This is done intentionally, because it is a narrower scenario than the usual one.
 
 ---
 
 ### 📦 Installation
 
-Add the dependency to `Cargo.toml`. There are no separate configuration flags.
+Add the dependency to `Cargo.toml`.
+
+For details on build flags, see [CONTRIBUTING.md](CONTRIBUTING.md#-build-flags).
 
 | Platforms         | Status                                                  |
 |-------------------|---------------------------------------------------------|
@@ -209,7 +210,9 @@ This is also different from the WASM approach - because we preserve a true nativ
 
 The `chillffi` API can be ported to other programming languages.
 
-The `Lazy zygote` and `Scope retain` mechanisms also make it possible to port to interpreted languages.
+The manual zygote setup (`--no-default-features`: `setZygoteCommand` + `initZygote` during host
+initialization, with the spawned process calling `runAsZygoteNamed`) and the `Scope retain`
+mechanism also make it possible to port chillffi to interpreted languages.
 
 - [RTS](https://github.com/rts-lang/rts) uses `chillffi` as its main mechanism for working with FFI;
   it is one of the core parts inside the language.

@@ -9,11 +9,11 @@ pub use zygote::
   ClonedZygote,
   ZygoteGuard,
   ZygoteStack,
-  ZygoteState,
 
   //
   runAsZygoteNamed,
   setZygoteCommand,
+  initZygote,
 
   //
   zygoteCommand

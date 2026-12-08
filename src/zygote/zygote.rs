@@ -11,6 +11,7 @@
 //! All IPC details are hidden behind the [`ipc::Transport`] trait.
 // =================================================================================================
 pub use crate::platform::ipc::{FFIRequest, FFIResponse};
+use crate::ffi::errors::FFIError;
 use crate::platform::ipc::{RuntimeSide as RuntimeSideTrait, Transport as TransportTrait};
 use crate::platform::ipc::ZygoteFlag;
 use crate::platform::low;
@@ -82,17 +83,24 @@ impl ZygoteHandle
   }
 }
 
-/// Custom command used to launch the Main Zygote (host is not the `chillffi` executable).
+/// Custom command used to launch the `Main Zygote`.
+/// 
 /// The bootstrap server name is appended as the last argument.
 pub static ZygoteLaunch: OnceLock<(std::ffi::OsString, Vec<std::ffi::OsString>)> = OnceLock::new();
 
-/// Sets the zygote launch command; returns false if it was already set.
+/// Allows you to start the `Main Zygote` with your own command.
+///
+/// Needed when you create the `Main Zygote` yourself — without the
+/// `autoInit` feature there is no `#[ctor]` to do it. The command is
+/// recorded, not run: the bootstrap server name is appended as its last
+/// argument. Call it before [`initZygote`]; returns `false` if the command
+/// was already set.
 pub fn setZygoteCommand(program: std::ffi::OsString, args: Vec<std::ffi::OsString>) -> bool
 {
   ZygoteLaunch.set((program, args)).is_ok()
 }
 
-/// Builds the launch `Command` of the Main Zygote: either the custom host
+/// Builds the launch `Command` of the `Main Zygote`: either the custom host
 /// command ([`ZygoteLaunch`]) or the fallback re-exec of the current
 /// executable with [`ZygoteFlag`].
 ///
@@ -120,33 +128,6 @@ pub fn zygoteCommand() -> io::Result<Command>
   }
 }
 
-static InitLock: Mutex<()> = Mutex::new(());
-
-/// Lazy start: first FFI call brings the Main Zygote up if nobody did.
-fn ensureZygote() -> io::Result<()>
-{
-  let _guard = InitLock.lock();
-  if ZygoteState.get().is_some() {
-    return Ok(());
-  }
-
-  // Without `autoInit` the host registers the launch command itself via
-  // `setZygoteCommand` — the only manual-host setup there is.
-  // 
-  // The command's whole job is to enter the zygote loop
-  // (`runAsZygoteNamed`), so nobody has to handle `ZygoteFlag` in the
-  // re-executed binary: it never runs the host again by accident.
-  #[cfg(not(feature = "autoInit"))]
-  if ZygoteLaunch.get().is_none()
-  {
-    return Err(io::Error::other(
-      "zygote launch command is not set: call `setZygoteCommand` when `autoInit` is disabled"
-    ));
-  }
-
-  initZygote()
-}
-
 /// Global state of the active zygote with synchronized access.
 pub static ZygoteState: OnceLock<Mutex<ZygoteHandle>> = OnceLock::new();
 
@@ -164,12 +145,17 @@ pub struct ClonedZygote
 
 impl ClonedZygote
 {
-  /// Requests a clone from the main zygote and returns its RAII handle.
-  pub fn getMeClone() -> io::Result<Self>
+  /// Requests a clone from the `Main Zygote` and returns its RAII handle.
+  /// 
+  /// Does not create the `Main Zygote`: if it does not exist yet, the call
+  /// fails — see [`initZygote`].
+  pub fn getMeClone() -> Result<Self, FFIError>
   {
-    ensureZygote()?;
     let mutex: &Mutex<ZygoteHandle> = ZygoteState.get().ok_or_else(|| {
-      io::Error::new(io::ErrorKind::NotFound, "Zygote not initialized")
+      FFIError::ZygoteNotInitialized(
+        "call `initZygote` at startup (the `autoInit` feature does it before `main`)"
+          .to_string()
+      )
     })?;
     let guard: MutexGuard<ZygoteHandle> = mutex.lock();
 
@@ -192,8 +178,8 @@ impl ClonedZygote
     if pid == 0
     {
       drop(guard);
-      return Err(io::Error::other(
-        "Main zygote failed to create a clone (pid=0)"
+      return Err(FFIError::Other(
+        "Main zygote failed to create a clone (pid=0)".to_string()
       ));
     }
 
@@ -265,15 +251,25 @@ pub fn runAsZygoteNamed(serverName: String) -> !
   <ipc::Transport as TransportTrait>::zygoteControlLoop(Some(serverName))
 }
 
-/// Eager zygote initialization: spawns the Main Zygote immediately and
-/// starts the supervisor. Internal starter for the `autoInit` `#[ctor]`
-/// entrypoint; in lazy mode [`ensureZygote`] calls it on the first `ffi!`
-/// block. Manual hosts never call this — they only register the launch
-/// command via [`setZygoteCommand`] and stay lazy.
+/// Creates the `Main Zygote`: spawns it and starts the supervisor.
 ///
-/// Returns an error if the zygote is already initialized.
+/// With the `autoInit` feature the `#[ctor]` entrypoint calls it before
+/// `main()`.
+/// 
+/// Without the `autoInit` feature you call it yourself — after
+/// [`setZygoteCommand`], if you use your own command — and before your first
+/// FFI request: the earlier it is called, the cleaner the process image the
+/// zygote inherits. Returns an error if the zygote is already initialized.
 pub fn initZygote() -> io::Result<()>
 {
+  #[cfg(not(feature = "autoInit"))]
+  if ZygoteLaunch.get().is_none()
+  {
+    return Err(io::Error::other(
+      "zygote launch command is not set: call `setZygoteCommand` when `autoInit` is disabled"
+    ));
+  }
+
   let inner: ipc::ZygoteHandle =
     <ipc::Transport as TransportTrait>::spawnZygote()?;
 
@@ -298,7 +294,7 @@ pub fn initZygote() -> io::Result<()>
 /// Returns normally only in a regular host process.
 ///
 /// The caller is the ctor entrypoint only: `zygoteEntrypoint` (`autoInit`) —
-/// a manual host has no `argv`-dispatch at all, its launcher command enters
+/// a manual host has no `argv`-dispatch at all, its command enters
 /// [`runAsZygoteNamed`] directly.
 #[cfg(feature = "autoInit")]
 fn dispatchZygoteArgv() -> ()

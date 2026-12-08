@@ -5,7 +5,6 @@ use crate::ffi::scope::currentScopeReadErrno;
 use crate::ffi::types::primitive::{Arg, FfiArg, FfiPrimitive, StructValue};
 use crate::ffi::types::Type;
 use crate::ffi::types::Value;
-use crate::zygote::ZygoteState;
 use crate::zygote::{FFIRequest, FFIResponse, ZygoteStack};
 use fxhash::FxHashMap;
 use parking_lot::RwLock;
@@ -100,13 +99,6 @@ pub(in crate::ffi) fn resolveReadErrno(perCall: Option<bool>) -> bool
 /// Sends a raw FFI request to the active zygote clone in the current thread's stack.
 pub(in crate::ffi) fn sendRawRequest(request: FFIRequest) -> Result<Value, FFIError>
 {
-  // Check whether the global zygote in ZygoteState has been initialized.
-  if ZygoteState.get().is_none() {
-    // todo For callById this will be a repeated check.
-    //  But in callById it is better to check it immediately.
-    return Err(FFIError::ZygoteNotInitialized);
-  }
-
   // Retrieve the most recently pushed active zygote 
   // from the thread-local stack to execute the raw FFI request.
   ZygoteStack.with(|stack| {
@@ -136,11 +128,6 @@ fn callById(
   fixedArgs: Option<usize>
 ) -> Result<Value, FFIError>
 {
-  // Check whether the global zygote in ZygoteState has been initialized.
-  if ZygoteState.get().is_none() {
-    return Err(FFIError::ZygoteNotInitialized);
-  }
-
   // Retrieve the path to the library from the registry and construct an FFIRequest.
   let registry: RwLockReadGuard<FxHashMap<usize, String>> = getRegistry().read();
   if !registry.contains_key(&libraryId) {

@@ -141,7 +141,9 @@ ipc-channel = {
 default = ["autoInit"]
 
 autoInit = ["dep:ctor"]
-# Eager zygote start via `#[ctor]`; disable in `cdylib` hosts (`python`, `node`, ...).
+# Starts the Main zygote early via `#[ctor]`, before `main()` is called.
+#
+# It should be disabled for hosts that want to create the Main zygote themselves.
 
 docsrs = ["libffi/check_only"]
 # Enabled only on `docs.rs`. Propagates to `libffi-sys` so it skips compiling

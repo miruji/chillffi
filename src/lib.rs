@@ -112,11 +112,22 @@
 //!
 //! # How it works
 //!
-//! 1. Before your code starts running, a Zygote is created — it is an empty
-//!    process for cloning itself and isolating FFI.
-//! 2. When work with FFI is required — a copy is created from the zygote.
+//! 1. At startup `Main zygote` is created — an empty process for
+//!    cloning itself and isolating FFI.
+//!
+//!    With the default `autoInit` feature, this happens before your code runs 
+//!    through `#[ctor]`.
+//!
+//!    `Main zygote` is best created at the very beginning. A `Main zygote`
+//!    started in the middle of program execution inherits a dirty process image.
+//!
+//!    Call [`initZygote`] yourself if you need to manage this manually.
+//! 
+//! 2. When work with FFI is required — a copy is created from the `zygote`.
+//! 
 //! 3. Data and descriptors are transferred through a secure socket channel in
 //!    memory.
+//! 
 //! 4. In case of errors, the supervisor intercepts the worker crash and returns
 //!    the error to Rust, keeping your application stable.
 //!
@@ -176,7 +187,7 @@ mod examplesPlatform
 
 mod worker;
 mod zygote;
-pub use zygote::{setZygoteCommand, runAsZygoteNamed};
+pub use zygote::{initZygote, setZygoteCommand, runAsZygoteNamed};
 mod platform;
 pub mod ffi;
 pub mod pathResolver;
@@ -194,7 +205,7 @@ pub mod __ffiInternal
 
 /// Main macro for working with FFI.
 ///
-/// It creates a copy of the zygote from the main zygote and opens a [`Scope`](crate::ffi::scope::Scope)
+/// It creates a copy of the `zygote` from the main `zygote` and opens a [`Scope`](crate::ffi::scope::Scope)
 /// bound to it — `scope` is how you load libraries ([`Scope::load`](crate::ffi::scope::Scope::load))
 /// and allocate memory ([`Scope::alloc`](crate::ffi::scope::Scope::alloc)) for the duration of the block.
 ///

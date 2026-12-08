@@ -471,8 +471,7 @@ impl FFIScope
   /// not been initialized or if the fork / IPC handshake fails.
   pub fn enter() -> Result<Self, FFIError>
   {
-    let zygote: ClonedZygote = ClonedZygote::getMeClone()
-      .map_err(|e| FFIError::Other(format!("failed to acquire zygote clone: {}", e)))?;
+    let zygote: ClonedZygote = ClonedZygote::getMeClone()?;
     let _zygote: ZygoteGuard = ZygoteGuard::enter(zygote);
     let guard: ScopeGuard = ScopeGuard::new();
     Ok(Self { _zygote, guard })
