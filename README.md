@@ -53,7 +53,7 @@ You can also run them via `cargo run --example <name>`.
 > [!IMPORTANT]
 >
 > Examples and tests require using the `autoInit` flag by default: `#[ctor]` runs
-> Main Zygote before the call to `main()`, so they do not require any additional explicit setup.
+> `Main Zygote` before the call to `main()`, so they do not require any additional explicit setup.
 >
 > The `--no-default-features` flag is not intended for them and you will get skips or an error.
 > This is done intentionally, because it is a narrower scenario than the usual one.

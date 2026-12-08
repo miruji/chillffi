@@ -167,9 +167,9 @@ pub enum FFIResponse
 ///
 /// One concrete implementation per platform — see module-level docs. The
 /// trait owns the whole IPC lifecycle:
-/// 1. [`spawnZygote`](Transport::spawnZygote) — Runtime spawns Main Zygote and
+/// 1. [`spawnZygote`](Transport::spawnZygote) — Runtime spawns `Main Zygote` and
 ///    gets back a control-plane handle.
-/// 2. [`zygoteControlLoop`](Transport::zygoteControlLoop) — Main Zygote runs
+/// 2. [`zygoteControlLoop`](Transport::zygoteControlLoop) — `Main Zygote` runs
 ///    its command loop forever, servicing `SpawnClone` requests.
 /// 3. [`cloneEnter`](Transport::cloneEnter) — optional: a freshly cloned
 ///    process prepares its data endpoint and produces the
@@ -195,7 +195,7 @@ pub trait Transport: 'static
   /// reconnect to it.
   type Bootstrap: Serialize + DeserializeOwned + Send + 'static;
   
-  /// Full handle Runtime holds for the Main Zygote (process + control plane).
+  /// Full handle Runtime holds for the `Main Zygote` (process + control plane).
   type ZygoteHandle: Send + 'static;
 
   // ===============================================================================================
@@ -204,10 +204,10 @@ pub trait Transport: 'static
   #[allow(dead_code)]
   fn name() -> &'static str;
 
-  /// Spawns the Main Zygote process and returns its handle (Runtime side).
+  /// Spawns the `Main Zygote` process and returns its handle (Runtime side).
   fn spawnZygote() -> io::Result<Self::ZygoteHandle>;
 
-  /// Runtime → Main Zygote: asks the Main Zygote to fork / clone and return
+  /// Runtime → `Main Zygote`: asks the `Main Zygote` to fork / clone and return
   /// the clone's [`Bootstrap`](Transport::Bootstrap).
   fn sendSpawnClone(handle: &Self::ZygoteHandle) -> io::Result<Self::Bootstrap>;
 
@@ -215,8 +215,8 @@ pub trait Transport: 'static
   /// Used to populate [`crate::zygote::ClonedZygote::pid`].
   fn bootstrapPid(bootstrap: &Self::Bootstrap) -> u32;
 
-  /// Enters the Main Zygote command loop. Called inside the freshly-spawned
-  /// Main Zygote (before any clone exists). Never returns.
+  /// Enters the `Main Zygote` command loop. Called inside the freshly-spawned
+  /// `Main Zygote` (before any clone exists). Never returns.
   ///
   /// `flag`: optional extra CLI argument used by some backends to bootstrap
   /// the control channel (e.g. an `IpcOneShotServer` name on Windows/macOS).
@@ -276,13 +276,13 @@ pub trait CloneSide: Send + 'static
 /// caring which transport sits on top.
 pub struct ZygoteHandleBase
 {
-  /// The Main Zygote process.
+  /// The `Main Zygote` process.
   pub process: Child
 }
 
 impl Drop for ZygoteHandleBase
 {
-  /// Terminates the Main Zygote process.
+  /// Terminates the `Main Zygote` process.
   fn drop(&mut self) -> ()
   {
     let _ = self.process.kill();

@@ -1,10 +1,10 @@
 //! Zygote process orchestration.
 //!
 //! Platform-neutral glue over [`ipc::Transport`]:
-//! 1. spawns the Main Zygote ([`initZygote`]),
+//! 1. spawns the `Main Zygote` ([`initZygote`]),
 //! 2. on entry into the zygote process — enters the platform's control
 //!    loop ([`runAsZygoteNamed`]),
-//! 3. supervises the Main Zygote from a separate thread
+//! 3. supervises the `Main Zygote` from a separate thread
 //!    ([`supervisorLoop`]),
 //! 4. hands out clone handles to callers via [`ClonedZygote::getMeClone`].
 //!
@@ -64,19 +64,19 @@ use crate::platform::ipc::windows::CloneFlag;
 
 // =================================================================================================
 
-/// Runtime-side handle to the Main Zygote.
+/// Runtime-side handle to the `Main Zygote`.
 /// 
 /// Wraps the platform-specific handle (which already owns 
 /// the child process — its `Drop` calls `process.kill()`).
 pub struct ZygoteHandle
 {
-  /// Platform-specific handle to the Main Zygote.
+  /// Platform-specific handle to the `Main Zygote`.
   pub inner: ipc::ZygoteHandle
 }
 
 impl ZygoteHandle
 {
-  /// PID of the Main Zygote (used by the supervisor).
+  /// PID of the `Main Zygote` (used by the supervisor).
   pub fn pid(&self) -> u32
   {
     self.inner.base.process.id()
@@ -245,7 +245,7 @@ impl Drop for ZygoteGuard
 
 // =================================================================================================
 
-/// Entry of the Main Zygote when the bootstrap name is passed explicitly (cdylib hosts).
+/// Entry of the `Main Zygote` when the bootstrap name is passed explicitly (`cdylib` hosts).
 pub fn runAsZygoteNamed(serverName: String) -> !
 {
   <ipc::Transport as TransportTrait>::zygoteControlLoop(Some(serverName))
@@ -387,7 +387,7 @@ fn supervisorLoop() -> ()
   }
 }
 
-/// Re-spawns the Main Zygote without re-initializing the [`ZygoteState`]
+/// Re-spawns the `Main Zygote` without re-initializing the [`ZygoteState`]
 /// (used by the supervisor after a crash).
 fn initZygoteInner() -> io::Result<ZygoteHandle>
 {
