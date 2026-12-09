@@ -574,7 +574,7 @@ const CsrBlockSize: usize = 0x80;
 ///   `+0x10`  `CsrPortName`                  `4 bytes`
 ///   `+0x14`  `padding`                      `4 bytes`
 ///   `+0x18`  `qword_`...                    `8 bytes`
-///   `+0x20`  `CsrProcessId`                 `8 bytes` <-- this
+///   `+0x20`  `CsrProcessId`                 `8 bytes` ← this
 ///   `+0x28`  `CsrReadOnlySharedMemorySize`  `8 bytes`
 ///   ...
 const CsrProcessIdOffset: usize = 0x20;
@@ -768,7 +768,7 @@ unsafe fn decodeCsrProcessIdLoad(fn_addr: usize) -> Option<usize>
     //   ldrb w8, [x8, #flag_off]     ; some byte flag
     //   cmp  w8, #0
     //   adrp x8, data_page
-    //   ldr  x8, [x8, #data_off]     ; <- this loads `CsrProcessId`
+    //   ldr  x8, [x8, #data_off]     ; ← this loads `CsrProcessId`
     //   csel x0, x8, xzr, ne
     //   ret
     // The relevant pair is the `SECOND` `adrp`+`ldr` (a real `32/64-bit`

@@ -2,22 +2,18 @@ mod zygote;
 pub use zygote::
 {
   //
-  FFIRequest,
-  FFIResponse,
-
-  //
   ClonedZygote,
   ZygoteGuard,
   ZygoteStack,
 
   //
-  runAsZygoteNamed,
-  setZygoteCommand,
-  initZygote,
+  init,
 
   //
   zygoteCommand
 };
+
+pub use zygote::dropZygoteMarker;
 // =================================================================================================
 #[cfg(all(test, feature = "autoInit"))]
 mod tests;

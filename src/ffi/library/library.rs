@@ -5,7 +5,8 @@ use crate::ffi::scope::currentScopeReadErrno;
 use crate::ffi::types::primitive::{Arg, FfiArg, FfiPrimitive, StructValue};
 use crate::ffi::types::Type;
 use crate::ffi::types::Value;
-use crate::zygote::{FFIRequest, FFIResponse, ZygoteStack};
+use crate::platform::ipc::{FFIRequest, FFIResponse};
+use crate::zygote::ZygoteStack;
 use fxhash::FxHashMap;
 use parking_lot::RwLock;
 use parking_lot::RwLockReadGuard;
@@ -288,7 +289,7 @@ impl<'a, 'g> CallBuilder<'a, 'g>
   /// // printf(const char *format, ...)
   /// libc.call("printf")
   ///   .arg(c"Hello %s %d\n") // fixed argument (format)
-  ///   .variadic()            // <- everything after this is variadic
+  ///   .variadic()            // ← everything after this is variadic
   ///   .arg(c"world")         // %s
   ///   .arg::<i32>(42)        // %d
   ///   .result::<i32>()?;

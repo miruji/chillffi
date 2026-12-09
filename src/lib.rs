@@ -121,7 +121,8 @@
 //!    `Main zygote` is best created at the very beginning. A `Main zygote`
 //!    started in the middle of program execution inherits a dirty process image.
 //!
-//!    Call [`initZygote`] yourself if you need to manage this manually.
+//!    With `autoInit` disabled call [`init`] yourself, as the very first
+//!    thing in `main` (a port passes its own launch command: `init(Some(command))`).
 //! 
 //! 2. When work with FFI is required — a copy is created from the `zygote`.
 //! 
@@ -187,7 +188,7 @@ mod examplesPlatform
 
 mod worker;
 mod zygote;
-pub use zygote::{initZygote, setZygoteCommand, runAsZygoteNamed};
+pub use zygote::init;
 mod platform;
 pub mod ffi;
 pub mod pathResolver;
@@ -228,11 +229,11 @@ macro_rules! ffi
       #[allow(unused_imports)]
       use $crate::ffi::library::Library;
  
-      // Creating a clone-zygote from the main one
+      // Creating a clone-zygote from the main one.
       let zygote: $crate::__ffiInternal::ClonedZygote = 
         $crate::__ffiInternal::ClonedZygote::getMeClone()?;
  
-      // Registering the clone-zygote in the current thread's `ZygoteStack`
+      // Registering the clone-zygote in the current thread's `ZygoteStack`.
       let _guard: $crate::__ffiInternal::ZygoteGuard = 
         $crate::__ffiInternal::ZygoteGuard::enter(zygote);
  
@@ -240,7 +241,7 @@ macro_rules! ffi
       let _scopeGuard: $crate::__ffiInternal::ScopeGuard = $crate::__ffiInternal::ScopeGuard::new();
       let $scopeName = _scopeGuard.scope();
  
-      // Executing the body
+      // Executing the body.
       $($body)*
     })()
   };

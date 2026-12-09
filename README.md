@@ -210,9 +210,10 @@ This is also different from the WASM approach - because we preserve a true nativ
 
 The `chillffi` API can be ported to other programming languages.
 
-The manual zygote setup (`--no-default-features`: `setZygoteCommand` + `initZygote` during host
-initialization, with the spawned process calling `runAsZygoteNamed`) and the `Scope retain`
-mechanism also make it possible to port chillffi to interpreted languages.
+The manual zygote setup (`--no-default-features`: one `chillffi::init` call at the very start of the
+host; a port without `re-exec` passes its own launch command via `init(Some(command))`, and the
+spawned process calls `init` again) and the `Scope retain` mechanism also make it possible to
+port chillffi to interpreted languages.
 
 - [RTS](https://github.com/rts-lang/rts) uses `chillffi` as its main mechanism for working with FFI;
   it is one of the core parts inside the language.

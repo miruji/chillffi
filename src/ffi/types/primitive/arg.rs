@@ -55,7 +55,7 @@ impl private::IntoFfiValue for Callback
 
 // =================================================================================================
 
-/// Implements `Sealed` (-> `FfiArg`) and `From<$type> for Arg` in one shot.
+/// Implements `Sealed` (→ `FfiArg`) and `From<$type> for Arg` in one shot.
 macro_rules! implSealedArg
 {
   ($type:ty) =>

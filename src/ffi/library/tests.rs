@@ -221,7 +221,7 @@ fn variadicSprintf() -> ()
     let written: i32 = libc.call(SprintfSymbolName)
       .arg(mem.asPointer()) // char *str       — fixed 1
       .arg(c"Hello %s %d!") // const char *fmt — fixed 2
-      .variadic()           // <- everything after this is variadic
+      .variadic()           // ← everything after this is variadic
       .arg(c"world")        // %s
       .arg::<i32>(42)       // %d
       .result()?;

@@ -48,9 +48,17 @@ pub type Bootstrap = WindowsBootstrap;
 
 // =================================================================================================
 
-/// Hidden startup flag: if it is the first argument —
-/// this is not the runtime, but the zygote process.
-pub const ZygoteFlag: &str = "__zygote";
+/// Env marker set by the core on the `Main zygote` process.
+///
+/// Its value is the name of the `bootstrap` server the zygote connects to.
+/// Only a marked process enters the `zygote` role: the arguments of the host
+/// are not inspected at all.
+///
+/// The `Main zygote` keeps the marker — nothing else reads it. Every freshly
+/// created clone removes it from its own environment
+/// ([`crate::zygote::dropZygoteMarker`]), so the processes a clone spawns do
+/// not inherit it.
+pub const ZygoteEnv: &str = "ChillffiZygote";
 
 // =================================================================================================
 
@@ -170,13 +178,11 @@ pub enum FFIResponse
 /// 1. [`spawnZygote`](Transport::spawnZygote) — `Runtime` spawns `Main zygote` and
 ///    gets back a control-plane handle.
 /// 2. [`zygoteControlLoop`](Transport::zygoteControlLoop) — `Main zygote` runs
-///    its command loop forever, servicing `SpawnClone` requests.
-/// 3. [`cloneEnter`](Transport::cloneEnter) — optional: a freshly cloned
-///    process prepares its data endpoint and produces the
-///    [`Bootstrap`](Transport::Bootstrap) that will be forwarded through the
-///    control channel back to the `Runtime`. Backends whose clones get their
-///    endpoints by inheritance (Linux) do not have this step.
-/// 4. [`runtimeConnect`](Transport::runtimeConnect) — `Runtime` rebuilds the
+///    its command loop forever, servicing `SpawnClone` requests: the clone is
+///    created inside this step — as a `fork()` child (Linux, macOS) or an
+///    `RtlCloneUserProcess` continuation (Windows) — and its data endpoint
+///    travels back to the `Runtime` as the `SpawnClone` reply.
+/// 3. [`runtimeConnect`](Transport::runtimeConnect) — `Runtime` rebuilds the
 ///    data endpoint from the `bootstrap` it received.
 ///
 /// Every step is `cfg`-clean in [`crate::zygote`] thanks to the per-platform
@@ -200,10 +206,6 @@ pub trait Transport: 'static
 
   // ===============================================================================================
   
-  /// Short backend name for diagnostics.
-  #[allow(dead_code)]
-  fn name() -> &'static str;
-
   /// Spawns the `Main zygote` process and returns its handle (`Runtime` side).
   fn spawnZygote() -> io::Result<Self::ZygoteHandle>;
 
@@ -218,26 +220,9 @@ pub trait Transport: 'static
   /// Enters the `Main zygote` command loop. Called inside the freshly-spawned
   /// `Main zygote` (before any clone exists). Never returns.
   ///
-  /// `flag`: optional extra CLI argument used by some backends to `bootstrap`
-  /// the control channel (e.g. an `IpcOneShotServer` name on Windows/macOS).
-  fn zygoteControlLoop(flag: Option<String>) -> !;
-
-  /// In a freshly cloned process: prepares the data endpoint and returns the
-  /// `bootstrap` to be forwarded through the control channel.
-  ///
-  /// `flag`: the CLI argument the clone was launched with (matches
-  /// [`zygoteControlLoop`](Transport::zygoteControlLoop)'s argument).
-  ///
-  /// Optional: backends whose clones inherit their endpoints from the
-  /// `fork` have nothing to prepare and keep this default.
-  #[allow(dead_code)]
-  fn cloneEnter(_flag: Option<String>) -> io::Result<(Self::CloneSide, Self::Bootstrap)>
-  {
-    Err(io::Error::new(
-      io::ErrorKind::Unsupported,
-      "this backend does not enter clones: they inherit their endpoints"
-    ))
-  }
+  /// `serverName`: the `IpcOneShotServer` name the `Main zygote` connects
+  /// back to — it comes from the env marker the core sets on the child.
+  fn zygoteControlLoop(serverName: String) -> !;
 
   /// In `Runtime`, after receiving [`Bootstrap`](Transport::Bootstrap) from
   /// the clone via the control channel: rebuilds the data endpoint.

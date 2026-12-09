@@ -20,7 +20,7 @@ use crate::ffi::types::Value;
 use crate::ffi::types::primitive::Primitive;
 // =================================================================================================
 
-/// Object-safe equivalent of `Fn(Args) -> Output`, callable through a trait object.
+/// Object-safe equivalent of `Fn(Args) → Output`, callable through a trait object.
 ///
 /// Inside this crate it has exactly one instantiation that matters:
 /// `Callable<CallbackArgs, Value>` — the fully dynamic form the clone's

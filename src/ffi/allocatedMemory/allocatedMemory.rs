@@ -2,7 +2,7 @@ use crate::ffi::errors::FFIError;
 use crate::ffi::library::sendRawRequest;
 use crate::ffi::types::primitive::{FfiArg, Pointer};
 use crate::ffi::types::Value;
-use crate::zygote::FFIRequest;
+use crate::platform::ipc::FFIRequest;
 use bytemuck::{Pod, Zeroable};
 use std::marker::PhantomData;
 // =================================================================================================

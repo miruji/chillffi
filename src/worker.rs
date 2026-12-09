@@ -3,7 +3,7 @@ use crate::ffi::callback::decode;
 use crate::ffi::errors::FFIError;
 use crate::ffi::types::{Type, Value};
 use crate::platform::low;
-use crate::zygote::FFIRequest;
+use crate::platform::ipc::FFIRequest;
 use fxhash::FxHashMap;
 use libffi::middle::Closure;
 use libffi::middle::Type as LibffiType;
@@ -820,7 +820,7 @@ pub fn executeFFI(
     }
 
     FFIRequest::ReadMemory { pointer, length } => {
-      // Reject a null pointer
+      // Reject a null pointer.
       if pointer == 0 {
         return Err(FFIError::BadArgument("null pointer".to_string()));
       }
@@ -898,7 +898,7 @@ pub fn executeFFI(
   }
 }
 
-/// Executes inside the forked zygote worker, not the Zygote itself;
+/// Executes inside the forked `zygote` worker, not the `zygote` itself;
 ///
 /// performs `dlopen` of a specific library and calls the function through `libffi`.
 fn executeCall(
@@ -911,7 +911,7 @@ fn executeCall(
   fixedArgs: Option<usize>
 ) -> Result<Value, FFIError>
 {
-  // Check arguments for the presence of `Value::None` before building C ABI types
+  // Check arguments for the presence of `Value::None` before building C ABI types.
   for (index, arg) in args.iter().enumerate() 
   {
     if matches!(arg, Value::None) {

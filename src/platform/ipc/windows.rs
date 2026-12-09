@@ -49,7 +49,6 @@ use fxhash::FxHashMap;
 use ipc_channel::ipc::{self, IpcOneShotServer, IpcReceiver, IpcSender};
 use libloading::Library;
 use serde::{Deserialize, Serialize};
-use std::env;
 use std::io;
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
@@ -57,13 +56,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 // =================================================================================================
-
-/// Hidden startup flag of a legacy Command-based clone (kept for
-/// compatibility — current path is `RtlCloneUserProcess`).
-pub const CloneFlag: &str = "__zygoteClone";
-
-/// Backend tag used in diagnostics.
-const BackendName: &str = "windows-rtlcloneuserprocess";
 
 /// How long a clone may take to greet the `Runtime`.
 const CloneBootstrapTimeout: Duration = Duration::from_secs(20);
@@ -199,14 +191,6 @@ impl TransportTrait for Transport
   type Bootstrap = Bootstrap;
   type ZygoteHandle = ZygoteHandle;
 
-  /// Short backend tag for diagnostics. Dispatched through the trait, so
-  /// `clippy` sees it as `never used` — silenced here.
-  #[allow(dead_code)]
-  fn name() -> &'static str
-  {
-    BackendName
-  }
-
   /// Spawns the `Main zygote` and bootstraps the control channel.
   fn spawnZygote() -> io::Result<Self::ZygoteHandle>
   {
@@ -216,9 +200,8 @@ impl TransportTrait for Transport
     ) = IpcOneShotServer::new().map_err(io::Error::other)?;
 
     //
-    let mut command: Command = crate::zygote::zygoteCommand()?;
+    let mut command: Command = crate::zygote::zygoteCommand(&serverName)?;
     let process: Child = command
-      .arg(&serverName)
       .stdin(Stdio::null())
       .stdout(Stdio::inherit())
       .stderr(Stdio::inherit())
@@ -324,22 +307,10 @@ impl TransportTrait for Transport
 
   /// Enters the `Main zygote` command loop.
   ///
-  /// `flag`: the `IpcOneShotServer` name passed as `argv[2]`.
-  fn zygoteControlLoop(flag: Option<String>) -> !
+  /// `serverName`: the `IpcOneShotServer` name from the env marker.
+  fn zygoteControlLoop(serverName: String) -> !
   {
-    let serverName: String =
-      flag.expect("windows::zygoteControlLoop: missing IpcOneShotServer name");
     zygoteLoop(serverName)
-  }
-
-  /// In a freshly cloned process: prepares the data endpoint. Dispatched
-  /// through the trait, so `clippy` sees it as `never used` — silenced here.
-  #[allow(dead_code)]
-  fn cloneEnter(flag: Option<String>) -> io::Result<(Self::CloneSide, Self::Bootstrap)>
-  {
-    let serverName: String =
-      flag.expect("windows::cloneEnter: missing IpcOneShotServer name");
-    cloneBootstrapLoop(serverName)
   }
 
   /// Turns a `bootstrap` message into a `Runtime`-side data endpoint.
@@ -602,6 +573,10 @@ fn zygoteLoop(serverName: String) -> !
             let _ = replyTx.send(ZygoteReply::Cloned { pid });
           }
           Err(low::StatusProcessCloned) => {
+            // We are the clone: drop the env marker, so the processes it
+            // spawns do not inherit it.
+            crate::zygote::dropZygoteMarker();
+
             std::mem::forget(commandRx);
             std::mem::forget(replyTx);
 
@@ -698,17 +673,6 @@ fn cloneBootstrapLoop(helloName: String) -> !
     requestRx: setup.requestRx,
     responseTx: setup.responseTx
   }.run(cache)
-}
-
-/// Legacy Command-based clone entry (kept for compatibility).
-pub fn runAsClone() -> !
-{
-  let serverName: String = env::args()
-    .nth(2)
-    .expect("zygote clone: missing IpcOneShotServer name (argv[2])");
-
-  low::silenceCrashReporting();
-  cloneBootstrapLoop(serverName)
 }
 
 // =================================================================================================

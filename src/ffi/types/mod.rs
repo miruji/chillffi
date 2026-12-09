@@ -52,7 +52,7 @@ pub(crate) enum Value
   /// # Lifetime
   /// Valid strictly within the same `ffi!{}` block — that is, inside the same
   /// zygote clone. The clone dies when leaving the block
-  /// ([`ZygoteGuard::drop`](crate::zygote::ZygoteGuard::drop) ->
+  /// ([`ZygoteGuard::drop`](crate::zygote::ZygoteGuard::drop) →
   /// [`killProcess`](crate::platform::low::killProcess)), and along with it dies the address
   /// space to which this address belonged.
   ///

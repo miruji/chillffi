@@ -29,11 +29,6 @@ use std::io;
 use std::process::{Child, Command, Stdio};
 // =================================================================================================
 
-/// Backend tag used in diagnostics.
-const BackendName: &str = "macos-ipc-channel";
-
-// =================================================================================================
-
 /// Commands `Runtime` → `Main zygote`.
 #[derive(Serialize, Deserialize)]
 pub enum ZygoteCommand
@@ -143,14 +138,6 @@ impl TransportTrait for Transport
   type Bootstrap = Bootstrap;
   type ZygoteHandle = ZygoteHandle;
 
-  /// Short backend tag for diagnostics. Dispatched through the trait, so
-  /// clippy sees it as `never used` — silenced here.
-  #[allow(dead_code)]
-  fn name() -> &'static str
-  {
-    BackendName
-  }
-
   /// Spawns the `Main zygote` and bootstraps the control channel.
   fn spawnZygote() -> io::Result<Self::ZygoteHandle>
   {
@@ -160,9 +147,8 @@ impl TransportTrait for Transport
     ) = IpcOneShotServer::new().map_err(io::Error::other)?;
 
     //
-    let mut command: Command = crate::zygote::zygoteCommand()?;
+    let mut command: Command = crate::zygote::zygoteCommand(&serverName)?;
     let process: Child = command
-      .arg(&serverName)
       .stdin(Stdio::null())
       .stdout(Stdio::inherit())
       .stderr(Stdio::inherit())
@@ -224,22 +210,10 @@ impl TransportTrait for Transport
 
   /// Enters the `Main zygote` command loop.
   ///
-  /// `flag`: the `IpcOneShotServer` name passed as `argv[2]`.
-  fn zygoteControlLoop(flag: Option<String>) -> !
+  /// `serverName`: the `IpcOneShotServer` name from the env marker.
+  fn zygoteControlLoop(serverName: String) -> !
   {
-    let serverName: String =
-      flag.expect("macos::zygoteControlLoop: missing IpcOneShotServer name");
     zygoteLoop(serverName)
-  }
-
-  /// In a freshly cloned process: prepares the data endpoint. Dispatched
-  /// through the trait, so `clippy` sees it as `never used` — silenced here.
-  #[allow(dead_code)]
-  fn cloneEnter(flag: Option<String>) -> io::Result<(Self::CloneSide, Self::Bootstrap)>
-  {
-    let serverName: String =
-      flag.expect("macos::cloneEnter: missing IpcOneShotServer name");
-    cloneBootstrapLoop(serverName)
   }
 
   /// Turns a `bootstrap` message into a `Runtime`-side data endpoint.
@@ -375,6 +349,9 @@ fn zygoteLoop(serverName: String) -> !
         let spawned: Option<u32> = match unsafe{ libc::fork() } {
           -1 => None,
           0 => {
+            // We are the clone: drop the env marker, so the processes it
+            // spawns do not inherit it.
+            crate::zygote::dropZygoteMarker();
             std::mem::forget(cloneServer);
             std::mem::forget(commandRx);
             std::mem::forget(replyTx);

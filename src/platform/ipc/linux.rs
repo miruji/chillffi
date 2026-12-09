@@ -37,11 +37,6 @@ use std::io;
 use std::process::{Child, Command, Stdio};
 // =================================================================================================
 
-/// Backend tag used in diagnostics.
-const BackendName: &str = "linux-ipc-channel";
-
-// =================================================================================================
-
 /// Commands `Runtime` → `Main zygote`.
 #[derive(Serialize, Deserialize)]
 pub enum ZygoteCommand
@@ -140,14 +135,6 @@ impl TransportTrait for Transport
   type Bootstrap = Bootstrap;
   type ZygoteHandle = ZygoteHandle;
 
-  /// Short backend tag for diagnostics. Dispatched through the trait, so
-  /// `clippy` sees it as `never used` — silenced here.
-  #[allow(dead_code)]
-  fn name() -> &'static str
-  {
-    BackendName
-  }
-
   /// Spawns the `Main zygote` and bootstraps the control channel.
   fn spawnZygote() -> io::Result<Self::ZygoteHandle>
   {
@@ -157,9 +144,8 @@ impl TransportTrait for Transport
     ) = IpcOneShotServer::new().map_err(io::Error::other)?;
 
     //
-    let mut command: Command = crate::zygote::zygoteCommand()?;
+    let mut command: Command = crate::zygote::zygoteCommand(&serverName)?;
     let process: Child = command
-      .arg(&serverName)
       .stdin(Stdio::null())
       .stdout(Stdio::inherit())
       .stderr(Stdio::inherit())
@@ -222,15 +208,13 @@ impl TransportTrait for Transport
   /// Enters the `Main zygote` command loop. Called inside the freshly spawned
   /// Zygote (before any clone exists). Never returns.
   ///
-  /// `flag`: the `IpcOneShotServer` name passed as `argv[2]`.
+  /// `serverName`: the `IpcOneShotServer` name from the env marker.
   ///
-  /// There is no `cloneEnter` on Linux: `fork()` hands the clone its ends of
-  /// the data-plane channels as ordinary variables, and the child runs the
-  /// request loop right in [`zygoteLoop`].
-  fn zygoteControlLoop(flag: Option<String>) -> !
+  /// The clone does not enter any loop of its own: `fork()` hands the clone
+  /// its ends of the data-plane channels as ordinary variables, and the child
+  /// runs the request loop right in [`zygoteLoop`].
+  fn zygoteControlLoop(serverName: String) -> !
   {
-    let serverName: String =
-      flag.expect("linux::zygoteControlLoop: missing IpcOneShotServer name");
     zygoteLoop(serverName)
   }
 
@@ -395,6 +379,11 @@ fn zygoteLoop(serverName: String) -> !
             // plane is parent-only; clones don't speak it. Closing our
             // copies also lets the `Runtime` see `EOF` if `Main zygote` 
             // dies while clones are alive.
+
+            // Drop the env marker, so the processes the clone spawns
+            // do not inherit it.
+            crate::zygote::dropZygoteMarker();
+
             drop(requestTx);
             drop(responseRx);
             drop(commandRx);

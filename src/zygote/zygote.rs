@@ -3,17 +3,17 @@
 //! Platform-neutral glue over [`ipc::Transport`]:
 //! 1. spawns the `Main zygote` ([`initZygote`]),
 //! 2. on entry into the zygote process — enters the platform's control
-//!    loop ([`runAsZygoteNamed`]),
+//!    loop ([`dispatchZygoteEnv`]),
 //! 3. supervises the `Main zygote` from a separate thread
 //!    ([`supervisorLoop`]),
 //! 4. hands out clone handles to callers via [`ClonedZygote::getMeClone`].
 //!
 //! All `IPC` details are hidden behind the [`ipc::Transport`] trait.
 // =================================================================================================
-pub use crate::platform::ipc::{FFIRequest, FFIResponse};
+use crate::platform::ipc::{FFIRequest, FFIResponse};
 use crate::ffi::errors::FFIError;
 use crate::platform::ipc::{RuntimeSide as RuntimeSideTrait, Transport as TransportTrait};
-use crate::platform::ipc::ZygoteFlag;
+use crate::platform::ipc::ZygoteEnv;
 use crate::platform::low;
 use parking_lot::{Mutex, MutexGuard};
 use std::cell::RefCell;
@@ -31,11 +31,6 @@ use crate::platform::ipc::linux as ipc;
 use crate::platform::ipc::macos as ipc;
 #[cfg(windows)]
 use crate::platform::ipc::windows as ipc;
-
-#[cfg(windows)]
-pub use crate::platform::ipc::windows::runAsClone;
-#[cfg(all(windows, feature = "autoInit"))]
-use crate::platform::ipc::windows::CloneFlag;
 
 // =================================================================================================
 
@@ -68,7 +63,7 @@ use crate::platform::ipc::windows::CloneFlag;
 /// 
 /// Wraps the platform-specific handle (which already owns 
 /// the child process — its `Drop` calls `process.kill()`).
-pub struct ZygoteHandle
+struct ZygoteHandle
 {
   /// Platform-specific handle to the `Main zygote`.
   pub inner: ipc::ZygoteHandle
@@ -85,51 +80,42 @@ impl ZygoteHandle
 
 /// Custom command used to launch the `Main zygote`.
 /// 
-/// The `bootstrap` server name is appended as the last argument.
-pub static ZygoteLaunch: OnceLock<(std::ffi::OsString, Vec<std::ffi::OsString>)> = OnceLock::new();
-
-/// Allows you to start the `Main zygote` with your own command.
-///
-/// Needed when you create the `Main zygote` yourself — without the
-/// `autoInit` feature there is no `#[ctor]` to do it. The command is
-/// recorded, not run: the `bootstrap` server name is appended as its last
-/// argument. Call it before [`initZygote`]; returns `false` if the command
-/// was already set.
-pub fn setZygoteCommand(program: std::ffi::OsString, args: Vec<std::ffi::OsString>) -> bool
-{
-  ZygoteLaunch.set((program, args)).is_ok()
-}
+/// The `bootstrap` server name is passed in the [`ZygoteEnv`] env variable.
+static ZygoteLaunch: OnceLock<(std::ffi::OsString, Vec<std::ffi::OsString>)> = OnceLock::new();
 
 /// Builds the launch `Command` of the `Main zygote`: either the custom host
 /// command ([`ZygoteLaunch`]) or the fallback `re-exec` of the current
-/// executable with [`ZygoteFlag`].
+/// executable.
 ///
-/// Single place for every platform backend — the `bootstrap` server name
-/// is appended by the caller as the last argument.
-pub fn zygoteCommand() -> io::Result<Command>
+/// Single place for every platform backend — the `bootstrap` server name goes
+/// into the env variable the zygote reads.
+pub fn zygoteCommand(serverName: &str) -> io::Result<Command>
 {
-  match ZygoteLaunch.get()
+  let mut command: Command = match ZygoteLaunch.get()
   {
     Some((program, args)) =>
     {
       let mut command: Command = Command::new(program);
       command.args(args);
-      Ok(command)
+      command
     }
     None =>
     {
       let currentExe: PathBuf = env::current_exe()?;
       // todo Might fail if the path to the executable file
       //  is too long or there are no permissions?
-      let mut command: Command = Command::new(currentExe);
-      command.arg(ZygoteFlag);
-      Ok(command)
+      let command: Command = Command::new(currentExe);
+      command
     }
-  }
+  };
+
+  command.env(ZygoteEnv, serverName);
+
+  Ok(command)
 }
 
 /// Global state of the active zygote with synchronized access.
-pub static ZygoteState: OnceLock<Mutex<ZygoteHandle>> = OnceLock::new();
+static ZygoteState: OnceLock<Mutex<ZygoteHandle>> = OnceLock::new();
 
 // =================================================================================================
 
@@ -148,12 +134,12 @@ impl ClonedZygote
   /// Requests a clone from the `Main zygote` and returns its RAII handle.
   /// 
   /// Does not create the `Main zygote`: if it does not exist yet, the call
-  /// fails — see [`initZygote`].
+  /// fails — see [`init`].
   pub fn getMeClone() -> Result<Self, FFIError>
   {
     let mutex: &Mutex<ZygoteHandle> = ZygoteState.get().ok_or_else(|| {
       FFIError::ZygoteNotInitialized(
-        "call `initZygote` at startup (the `autoInit` feature does it before `main`)"
+        "call `chillffi::init()` at startup (the `autoInit` feature does it before `main`)"
           .to_string()
       )
     })?;
@@ -245,10 +231,18 @@ impl Drop for ZygoteGuard
 
 // =================================================================================================
 
-/// Entry of the `Main zygote` when the `bootstrap` name is passed explicitly (`cdylib` hosts).
-pub fn runAsZygoteNamed(serverName: String) -> !
+/// Removes the zygote marker from this process's environment.
+///
+/// The single cleanup policy for every backend: each freshly created clone
+/// calls it before serving the first request — the `fork()` child
+/// (`linux.rs`, `macos.rs`) or the `RtlCloneUserProcess` continuation
+/// (`windows.rs`). These are the only moments where the process is guaranteed
+/// to have a single thread, so touching the environment is sound.
+pub fn dropZygoteMarker() -> ()
 {
-  <ipc::Transport as TransportTrait>::zygoteControlLoop(Some(serverName))
+  // SAFETY: the caller is a process with a single thread - see the note
+  // above - so the environment is not read concurrently.
+  unsafe { env::remove_var(ZygoteEnv); }
 }
 
 /// Creates the `Main zygote`: spawns it and starts the supervisor.
@@ -256,20 +250,11 @@ pub fn runAsZygoteNamed(serverName: String) -> !
 /// With the `autoInit` feature the `#[ctor]` entrypoint calls it before
 /// `main()`.
 /// 
-/// Without the `autoInit` feature you call it yourself — after
-/// [`setZygoteCommand`], if you use your own command — and before your first
-/// FFI request: the earlier it is called, the cleaner the process image the
-/// zygote inherits. Returns an error if the zygote is already initialized.
-pub fn initZygote() -> io::Result<()>
+/// Without the `autoInit` feature [`init`] calls it, right after
+/// [`dispatchZygoteEnv`]. Returns an error if the zygote is already
+/// initialized.
+fn initZygote() -> io::Result<()>
 {
-  #[cfg(not(feature = "autoInit"))]
-  if ZygoteLaunch.get().is_none()
-  {
-    return Err(io::Error::other(
-      "zygote launch command is not set: call `setZygoteCommand` when `autoInit` is disabled"
-    ));
-  }
-
   let inner: ipc::ZygoteHandle =
     <ipc::Transport as TransportTrait>::spawnZygote()?;
 
@@ -285,34 +270,52 @@ pub fn initZygote() -> io::Result<()>
 
 // =================================================================================================
 
-/// Checks `argv` and enters the `zygote` role if this process was re-executed
-/// as one: `ZygoteFlag` followed by the `bootstrap` server name →
-/// [`runAsZygoteNamed`] (never returns); a bare `ZygoteFlag` without a name
-/// cannot happen without manual interference, so the process exits.
+/// The single entry point of a host without `autoInit`.
+///
+/// Call it as early as possible (the first line of `main`, or the module
+/// import in a port): the earlier it is called, the cleaner the process
+/// image the zygote inherits. In a process started as the `Main zygote` it
+/// never returns; in a host it creates the `Main zygote`. Repeated calls are
+/// harmless.
+///
+/// `launch`: command that starts the `Main zygote`; `None` — `re-exec` of the
+/// current executable. The `bootstrap` server name reaches the spawned process
+/// in the `ChillffiZygote` env variable.
+pub fn init(launch: Option<(std::ffi::OsString, Vec<std::ffi::OsString>)>) -> io::Result<()>
+{
+  if let Some(command) = launch {
+    let _: Result<(), _> = ZygoteLaunch.set(command);
+  }
+
+  dispatchZygoteEnv();
+
+  if ZygoteState.get().is_some() {
+    return Ok(());
+  }
+  initZygote()
+}
+
+// =================================================================================================
+
+/// Enters the `zygote` role if this process was started as the `Main zygote`.
+///
+/// The environment marker determines the `zygote` role; host arguments are
+/// ignored.
 /// 
-/// On Windows the legacy `CloneFlag` `re-exec` path is handled as well.
 /// Returns normally only in a regular host process.
 ///
-/// The caller is the `ctor` entrypoint only: `zygoteEntrypoint` (`autoInit`) —
-/// a manual host has no `argv`-dispatch at all, its command enters
-/// [`runAsZygoteNamed`] directly.
-#[cfg(feature = "autoInit")]
-fn dispatchZygoteArgv() -> ()
+/// Two callers:
+/// - the `ctor` entrypoint (`autoInit` feature) — runs it before `main()`;
+/// - [`init`] (`autoInit` disabled) — the first line of the host's `main()`.
+fn dispatchZygoteEnv() -> ()
 {
-  let mut args: env::ArgsOs = env::args_os();
-  args.next();
-  if let Some(arg) = args.next()
+  if let Some(serverName) = env::var_os(ZygoteEnv)
   {
-    if arg == ZygoteFlag
+    let name: String = match serverName.into_string()
     {
-      if let Some(serverName) = args.next()
-      {
-        let name: String = serverName
-          .into_string()
-          .unwrap_or_else(|s| s.to_string_lossy().into_owned());
-        runAsZygoteNamed(name);
-      } else
-      { // If there was no name - then we silently terminate execution;
+      Ok(name) => name,
+      Err(_) =>
+      { // If the name is broken - then we silently terminate execution;
         // In fact, the name is always present, and such a thing cannot
         // happen without manually interfering with the mechanisms of operation.
         //
@@ -320,13 +323,9 @@ fn dispatchZygoteArgv() -> ()
         // report an error here because this is outside the scope of normal operation.
         std::process::exit(1)
       }
-    }
+    };
 
-    #[cfg(windows)]
-    if arg == CloneFlag
-    {
-      runAsClone();
-    }
+    <ipc::Transport as TransportTrait>::zygoteControlLoop(name);
   }
 }
 
@@ -339,7 +338,7 @@ fn dispatchZygoteArgv() -> ()
 #[ctor::ctor(unsafe)]
 fn zygoteEntrypoint() -> ()
 {
-  dispatchZygoteArgv();
+  dispatchZygoteEnv();
 
   // Do this once to start the `Main zygote`.
   initZygote().expect("Failed to setup zygote");
@@ -384,6 +383,8 @@ fn supervisorLoop() -> ()
         }
       }
     }
+    
+    //
   }
 }
 
