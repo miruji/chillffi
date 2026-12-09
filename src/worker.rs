@@ -85,6 +85,15 @@ thread_local!{
   {
     Cell::new(None)
   };
+
+  /// Payload of the last callback panic caught by `trampoline`.
+  ///
+  /// Set together with `CallbackPanicked`; read (and cleared) by
+  /// `invokeAtPointer` when the flag is set.
+  static LastCallbackPanic: Cell<Option<String>> = const
+  {
+    Cell::new(None)
+  };
 }
 
 /// Takes (and clears) the `errno` captured by the most recent call, if any.
@@ -94,6 +103,15 @@ thread_local!{
 pub fn takeLastErrno() -> Option<i32>
 {
   LastErrno.take()
+}
+
+/// Takes (and clears) the panic payload of the most recent callback panic, if any.
+///
+/// Called by `invokeAtPointer` when `CallbackPanicked` is set, to put the
+/// reason into the error.
+pub fn takeLastCallbackPanic() -> Option<String>
+{
+  LastCallbackPanic.take()
 }
 
 /// Takes (and clears) the OS error code captured by the most recent call.
@@ -137,8 +155,19 @@ extern "C" fn trampoline(
     std::panic::catch_unwind(
       std::panic::AssertUnwindSafe(|| userdata.closure.call(rustArgs.into_boxed_slice().into()))
     )
-      .unwrap_or_else(|_| {
+      .unwrap_or_else(|payload| {
         CallbackPanicked.set(true);
+        LastCallbackPanic.set(Some(
+          match payload.downcast_ref::<&str>()
+          {
+            Some(message) => (*message).to_string(),
+            None => match payload.downcast_ref::<String>()
+            {
+              Some(message) => message.clone(),
+              None => "<non-string panic payload>".to_string()
+            }
+          }
+        ));
         Value::None
       });
   writeRet(ret, result, &userdata.returnType);
@@ -1033,7 +1062,11 @@ fn invokeAtPointer(
   // ran on a default value instead of the real one. Don't hand back a
   // result the caller would trust as correct.
   if CallbackPanicked.replace(false) {
-    return Err(FFIError::Other("a registered callback panicked during the call".to_string()));
+    let reason: String = takeLastCallbackPanic()
+      .unwrap_or_else(|| "the payload was lost".to_string());
+    return Err(FFIError::Other(
+      format!("a registered callback panicked during the call: {reason}")
+    ));
   }
 
   Ok(ffiResult)
