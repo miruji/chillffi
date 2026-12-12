@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="500" height="500" viewBox="585 30 370 370" xmlns:c2pa="http://c2pa.org/manifest">
+  <defs>
+    <radialGradient id="inner" cx="0.5" cy="0.55" r="0.65">
+      <stop offset="0" stop-color="#17283a"/>
+      <stop offset="1" stop-color="#0c141d"/>
+    </radialGradient>
+    <radialGradient id="glass" cx="0.35" cy="0.3" r="0.9">
+      <stop offset="0" stop-color="#8fe3ff" stop-opacity="0.22"/>
+      <stop offset="0.6" stop-color="#3aa8d8" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#3aa8d8" stop-opacity="0.16"/>
+    </radialGradient>
+    <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0.6" stop-color="#4fd1ff" stop-opacity="0"/>
+      <stop offset="0.85" stop-color="#4fd1ff" stop-opacity="0.13"/>
+      <stop offset="1" stop-color="#4fd1ff" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="capsule"><circle cx="770" cy="215" r="150"/></clipPath>
+  </defs>
+
+  <!-- glow + capsule -->
+  <circle cx="770" cy="215" r="185" fill="url(#halo)"/>
+  <circle cx="770" cy="215" r="150" fill="url(#inner)"/>
+  <circle cx="770" cy="215" r="150" fill="url(#glass)"/>
+  <circle cx="770" cy="215" r="153" fill="none" stroke="#06202f" stroke-width="2.5" opacity="0.55"/>
+  <circle cx="770" cy="215" r="150" fill="none" stroke="#6fdcff" stroke-width="4"/>
+  <circle cx="770" cy="215" r="140" fill="none" stroke="#ffffff" stroke-width="1.5" opacity="0.15"/>
+  <path d="M676 146 A116 116 0 0 1 730 112" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" opacity="0.3"/>
+  <path d="M656 176 A130 130 0 0 1 664 158" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" opacity="0.22"/>
+
+  <g clip-path="url(#capsule)">
+    <!-- seat -->
+    <rect x="694" y="238" width="152" height="24" rx="11" fill="#2fb7a3"/>
+    <rect x="694" y="238" width="152" height="7" rx="3.5" fill="#ffffff" opacity="0.14"/>
+
+    <!-- dangling legs -->
+    <g stroke="#e8480f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M728 240 L712 266 L714 296"/>
+      <path d="M746 248 L737 274 L739 304"/>
+      <path d="M812 240 L828 266 L826 296"/>
+      <path d="M794 248 L803 274 L801 304"/>
+    </g>
+
+    <!-- body -->
+    <ellipse cx="770" cy="214" rx="64" ry="42" fill="#f4561a"/>
+    <ellipse cx="770" cy="196" rx="52" ry="22" fill="#ff7a3d" opacity="0.5"/>
+
+    <!-- left arm + claw -->
+    <path d="M714 206 Q690 196 682 172" stroke="#e8480f" stroke-width="9" stroke-linecap="round" fill="none"/>
+    <circle cx="680" cy="164" r="17" fill="#f4561a"/>
+    <path d="M680 164 L671 146 L686 152 Z" fill="#0f1622"/>
+
+    <!-- right arm + cup -->
+    <path d="M826 206 Q852 202 858 188" stroke="#e8480f" stroke-width="9" stroke-linecap="round" fill="none"/>
+    <circle cx="860" cy="182" r="15" fill="#f4561a"/>
+    <path d="M846 150 h30 v14 a15 15 0 0 1 -15 15 h0 a15 15 0 0 1 -15 -15 z" fill="#f2f5f8"/>
+    <path d="M876 154 q12 2 6 12 q-3 5 -9 6" fill="none" stroke="#f2f5f8" stroke-width="3.5"/>
+    <rect x="846" y="150" width="30" height="5" fill="#b8643a"/>
+    <g stroke="#cfe9f7" stroke-width="2.5" stroke-linecap="round" fill="none" opacity="0.7">
+      <path d="M854 140 q-6 -8 0 -15 q6 -7 0 -14"/>
+      <path d="M868 140 q-6 -8 0 -15 q6 -7 0 -14"/>
+    </g>
+
+    <!-- eyes + sunglasses -->
+    <g stroke="#e8480f" stroke-width="6" stroke-linecap="round">
+      <line x1="752" y1="182" x2="750" y2="166"/>
+      <line x1="788" y1="182" x2="790" y2="166"/>
+    </g>
+    <rect x="729" y="152" width="40" height="22" rx="9" fill="#0b0f14"/>
+    <rect x="771" y="152" width="40" height="22" rx="9" fill="#0b0f14"/>
+    <rect x="767" y="159" width="6" height="4" fill="#0b0f14"/>
+    <path d="M736 157 l14 0 l-6 10 z" fill="#ffffff" opacity="0.18"/>
+    <path d="M778 157 l14 0 l-6 10 z" fill="#ffffff" opacity="0.18"/>
+
+    <!-- smile -->
+    <path d="M748 214 Q770 232 792 214" fill="none" stroke="#7a1f00" stroke-width="4" stroke-linecap="round"/>
+
+    <!-- music notes as paths (no font dependency) -->
+    <g fill="#9fe7ff" stroke="#9fe7ff" opacity="0.75">
+      <ellipse cx="786" cy="114" rx="5.5" ry="4" transform="rotate(-20 786 114)" stroke="none"/>
+      <path d="M790.5 112 V93 q8 2 7 11" fill="none" stroke-width="2.4" stroke-linecap="round"/>
+      <ellipse cx="808" cy="100" rx="4.2" ry="3.1" transform="rotate(-20 808 100)" stroke="none"/>
+      <ellipse cx="820" cy="97" rx="4.2" ry="3.1" transform="rotate(-20 820 97)" stroke="none"/>
+      <path d="M811.6 98.6 V84 M823.6 95.6 V81 M811.6 84 L823.6 81" fill="none" stroke-width="2.2" stroke-linecap="round"/>
+    </g>
+
+  </g>
+</svg>

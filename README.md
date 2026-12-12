@@ -1,6 +1,4 @@
-## chillffi
-
-**A simple isolated dynamic FFI framework for Rust**
+<h1><img src="logo.svg" alt="chillffi logo" width="80" align="left">chillffi<br><sup><sub>A Framework for Simple, Isolated, Dynamic FFI in Rust</sub></sup></h1>
 
 [![Crates.io](https://img.shields.io/crates/v/chillffi.svg)](https://crates.io/crates/chillffi)
 [![Documentation](https://docs.rs/chillffi/badge.svg)](https://docs.rs/chillffi)
