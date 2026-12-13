@@ -1,12 +1,15 @@
-## chillffi
+<img src="logo.svg" width="148" align="left" hspace="18" alt="chillffi logo">
 
-**A simple isolated dynamic FFI framework for Rust**
+### chillffi
+A Framework for Simple, Isolated, Dynamic FFI in Rust
 
 [![Crates.io](https://img.shields.io/crates/v/chillffi.svg)](https://crates.io/crates/chillffi)
 [![Documentation](https://docs.rs/chillffi/badge.svg)](https://docs.rs/chillffi)
 [![License: FCL](https://img.shields.io/badge/License-FCL-blue.svg)](LICENSE.md)
 [![Contributing](https://img.shields.io/badge/Contributing-Guidelines-blueviolet.svg)](CONTRIBUTING.md)
 [![Security](https://img.shields.io/badge/Security-Policy-slategray.svg)](SECURITY.md)
+
+---
 
 `chillffi` allows dynamically loading `C ABI-compatible libraries`
 and calling their functions at runtime, `isolating each FFI call in a separate process`.
