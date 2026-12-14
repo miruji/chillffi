@@ -73,10 +73,10 @@ This is necessary so that:
 
 `CI` checks:
 - Supported platforms;
-- `clippy` - For style and idioms, not for error detection;
-- `docs` - That the documentation builds without warnings;
-- `tests` - That everything basically works;
-- `examples` - That the demonstration examples work.
+- `clippy`: For style and idioms, not for error detection;
+- `docs`: That the documentation builds without warnings;
+- `tests`: That everything basically works;
+- `examples`: That the demonstration examples work.
 
 A `PR` cannot be merged without passing these checks.
 
@@ -128,7 +128,9 @@ There are not many of them, and they are always fewer than the texts.
 
 They are all located in the [examples](./examples) folder.
 
-To run: `cargo run --example <name>`.
+- `cargo ex <name>`: A single example with its output;
+- `cargo exs`: All examples in a row, briefly;
+- `cargo exv`: All examples in a row, but with the full output of each.
 
 Keep this in mind when adding examples if necessary.
 
@@ -153,9 +155,9 @@ or `build.rs` itself changes, and only those `.c` files whose
 source is newer than the compiled library are rebuilt.
 
 Therefore, a C compiler is required:
-- On Linux and other Unix systems - `cc` in `PATH` (or the path from `CC`);
-- On macOS - `clang` (`cc` points to it);
-- On Windows - MSVC toolchain, `cl.exe`.
+- On Linux and other Unix systems: `cc` in `PATH` (or the path from `CC`);
+- On macOS: `clang` (`cc` points to it);
+- On Windows: MSVC toolchain, `cl.exe`.
 
 When building on `docs.rs`, this step is skipped - [build.rs](build.rs)
 exits early when `DOCS_RS` is set.

@@ -546,7 +546,7 @@ pub fn closeCloneHandles(result: &CloneResult) -> ()
 //   - `NotifyCsrssParent` (`CsrClientCallServer` with `BasepCreateProcess` from
 //     the parent) is optional per `WINNIE` — the child works without it.
 //   - The first `PDB` resolve pulls `ntdll.pdb` from `msdl` (or `_NT_SYMBOL_PATH`
-//     if set). In air-gapped CI, Strategy 2 still works.
+//     if set). In air-gapped `CI`, Strategy 2 still works.
 // =================================================================================================
 
 /// Hardcoded `CSR` data block size in `ntdll`. `WINNIE` (`NDSS'21`, `Win10 1809`)
@@ -647,7 +647,7 @@ unsafe fn resolveCsrBlockViaPdb() -> Option<CsrDataBlock>
   let process: Handle = unsafe{ GetCurrentProcess() };
 
   // If `_NT_SYMBOL_PATH` is already set, let `dbghelp` read it; otherwise
-  // build a default cache + `msdl` path so first-run CI also works.
+  // build a default cache + `msdl` path so first-run `CI` also works.
   let searchPath: Option<Vec<u16>> = 
     if std::env::var("_NT_SYMBOL_PATH").is_ok() {
       None

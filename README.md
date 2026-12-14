@@ -51,7 +51,11 @@ Examples are taken from the [examples](examples) folder.
 
 The tests there are divided by features, and inside there are different usage variations.
 
-You can also run them via `cargo run --example <name>`.
+You can also run them via:
+
+- `cargo ex <example>`: Run a specific example with its output;
+- `cargo exs`: Run all examples in a row, briefly;
+- `cargo exv`: Run all examples in a row, but with the full output from each.
 
 > [!IMPORTANT]
 >
@@ -85,7 +89,7 @@ For details on build flags, see [CONTRIBUTING.md](CONTRIBUTING.md#-build-flags).
 > `32-bit` is not supported because the framework targets only `64-bit` and
 > modern architectures — they can be checked and are used more widely.
 >
-> All because verification is done through GitHub CI, and there are no other platforms there.
+> All because verification is done through GitHub `CI`, and there are no other platforms there.
 > If you need other platforms — that is separate work and research.
 
 ---

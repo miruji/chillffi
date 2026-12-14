@@ -1,6 +1,6 @@
 name: CI
 
-# This CI is only needed for build and compatibility checks.
+# This `CI` is only needed for build and compatibility checks.
 #
 # In addition, it allows conveniently checking everything locally and making PRs
 # into a linear history - which is strictly locked without other branches.
@@ -65,36 +65,4 @@ jobs:
       
       # Examples check.
       - name: Run examples
-        shell: bash
-        run: |
-          set -uo pipefail
-          
-          failed=0
-          
-          while read -r name; do
-            echo "==> example: $name"
-          
-            output_file="$(mktemp)"
-          
-            if cargo run --quiet --example "$name" >"$output_file" 2>&1; then
-              echo "    ok"
-              rm -f "$output_file"
-            else
-              echo "    FAILED"
-              cat "$output_file"
-              rm -f "$output_file"
-              failed=1
-            fi
-          
-          done < <(
-            cargo metadata --no-deps --format-version 1 |
-              jq -r '
-                .packages[].targets[]
-                | select(.kind[] == "example")
-                | .name
-              ' |
-              tr -d '\r' |
-              sort -u
-          )
-          
-          exit "$failed"
+        run: cargo exv

@@ -1,0 +1,7 @@
+[alias]
+ex = "run --example run --"
+# `cargo ex <example>`: A single example with its output.
+exs = "ex --all"
+# `cargo exs`: All examples in a row, briefly.
+exv = "ex --all --verbose"
+# `cargo exv`: All examples in a row, but with the full output of each.
