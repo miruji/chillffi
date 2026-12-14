@@ -24,7 +24,7 @@ jobs:
   test:
     # Allow:
     # - any pull_request;
-    # - workflow_dispatch only NOT from main.
+    # - workflow_dispatch only not from `main`.
     if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
     
     strategy:
@@ -66,3 +66,57 @@ jobs:
       # Examples check.
       - name: Run examples
         run: cargo exv
+
+  # The same checks as in `test`, but inside Alpine (`musl`).
+  #
+  # `docker` is used instead of `container:` because JavaScript actions (`checkout`)
+  # do not work in Alpine containers on `ARM64` runners.
+  #
+  # `-crt-static`: `rustup` toolchains on `musl` link the C runtime statically by default,
+  # and a statically linked `musl` binary cannot `dlopen` libraries.
+  test-musl:
+    # Allow:
+    # - any pull_request;
+    # - workflow_dispatch only not from `main`.
+    if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
+    
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-24.04 # x86_64
+          - ubuntu-24.04-arm # ARM64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      
+      # The container lives until the end of the job; every step below runs inside it.
+      - name: Alpine
+        run: |
+          docker run -d --name alpine \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -w /workspace \
+            -e RUSTFLAGS="-C target-feature=-crt-static" \
+            rust:1.100.1-alpine3.25 \
+            sleep infinity
+          
+          docker exec alpine apk add --no-cache build-base cmake pkgconf linux-headers
+          docker exec alpine rustup component add clippy
+      
+      #
+      - name: Clippy
+        run: docker exec alpine cargo clippy --all-targets -- -D warnings
+      
+      #
+      - name: Docs
+        run: docker exec -e RUSTDOCFLAGS alpine cargo doc --no-deps
+        env:
+          RUSTDOCFLAGS: -D warnings
+      
+      # Build and compatibility check.
+      - name: Run tests
+        run: docker exec alpine cargo test
+      
+      # Examples check.
+      - name: Run examples
+        run: docker exec alpine cargo exv

@@ -75,7 +75,8 @@ For details on build flags, see [CONTRIBUTING.md](CONTRIBUTING.md#-build-flags).
 
 | Platforms         | Status                                                  |
 |-------------------|---------------------------------------------------------|
-| Linux             | ✅ Ubuntu 24.04 / 26.04 (x86_64 & ARM64)                 |
+| Linux (glibc)     | ✅ Ubuntu 24.04 / 26.04 (x86_64 & ARM64) |
+| Linux (musl)      | ✅ Alpine 3.25 (x86_64 & ARM64)          |
 | macOS             | ✅ macOS 15 / 26 (Intel & Apple Silicon)                 |
 | Windows (MSVC)    | ✅ Windows Server 2025 (x86_64) and Windows 11 ARM       |
 | Windows (GNU)     | ❌ `libffi-sys` has no vendored build for this toolchain |
