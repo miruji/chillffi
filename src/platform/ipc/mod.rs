@@ -71,7 +71,7 @@ pub enum FFIRequest
   /// Calls a function from a dynamic library with the given arguments and expected return type.
   ///
   /// `readErrno`: when true, the clone reads `errno` immediately after the C call
-  /// returns and reports it back via [`FFIResponse::Ok`]'s second field. Costs one
+  /// returns and reports it back via [`CapturedErrno::errno`]. Costs one
   /// extra read when set — calls that don't need it can leave it `false`.
   ///
   /// `fixedArgs`: variadic-call marker. `Some(n)` means a C-style varargs
@@ -155,15 +155,28 @@ pub enum FFIRequest
   // ===============================================================================================
 }
 
+/// `errno` captured immediately after a call, when the request asked for it
+/// via `readErrno`. No capture is `None`, including for non-call requests.
+///
+/// `osError` is the Windows `GetLastError` channel of the same capture.
+/// Unix has no second channel, so the field is not part of that build.
+#[derive(Serialize, Deserialize)]
+pub struct CapturedErrno
+{
+  /// CRT `errno`.
+  pub errno: Option<i32>,
+
+  /// `GetLastError`. Windows only.
+  #[cfg(windows)]
+  pub osError: Option<u32>
+}
+
 /// Response to the request with the execution result or error.
 #[derive(Serialize, Deserialize)]
 pub enum FFIResponse
 {
-  /// Successful execution with the returned value, plus `errno` and — on
-  /// Windows — `GetLastError`, both captured immediately after the call.
-  /// `Some` only if the request asked for it via `readErrno`, `None`
-  /// otherwise. The third field stays `None` outside Windows.
-  Ok(Value, Option<i32>, Option<u32>),
+  /// Successful execution with the returned value and the captured `errno`.
+  Ok(Value, CapturedErrno),
 
   /// Execution failed with the corresponding error.
   Err(FFIError)

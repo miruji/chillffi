@@ -23,12 +23,12 @@
 // =================================================================================================
 use super::Transport as TransportTrait;
 use super::{
-  CloneSide as CloneSideTrait, FFIRequest, FFIResponse,
+  CapturedErrno, CloneSide as CloneSideTrait, FFIRequest, FFIResponse,
   RuntimeSide as RuntimeSideTrait, ZygoteHandleBase
 };
 use crate::platform::low;
 use crate::worker::executeFFI;
-use crate::worker::{takeLastErrno, takeLastOsError};
+use crate::worker::takeLastErrno;
 use fxhash::FxHashMap;
 use ipc_channel::ipc::{self, IpcOneShotServer, IpcReceiver, IpcSender};
 use libloading::Library;
@@ -288,7 +288,7 @@ fn handleRequest(request: FFIRequest, cache: &mut FxHashMap<String, Library>) ->
 {
   match executeFFI(request, cache)
   {
-    Ok(v) => FFIResponse::Ok(v, takeLastErrno(), takeLastOsError()),
+    Ok(v) => FFIResponse::Ok(v, CapturedErrno { errno: takeLastErrno() }),
     Err(e) => FFIResponse::Err(e)
   }
 }

@@ -131,8 +131,10 @@ impl<'g> Scope<'g>
   /// Overrides `errno` capture for every call made through this scope.
   ///
   /// When enabled, the `errno` left by the call is read inside the clone right
-  /// after it returns, and becomes available via [`Scope::lastErrno`] (plus
-  /// [`Scope::lastOsError`] on Windows). Calls that did not ask for capture —
+  /// after it returns, and becomes available via [`Scope::lastErrno`].
+  /// On Windows the same capture also records `GetLastError`
+  /// (`Scope::lastOsError` — that method is not part of the Unix build).
+  /// Calls that did not ask for capture —
   /// and non-call operations — leave it as `None`.
   ///
   /// A per-call override (`.errno()`/`.noErrno()`) still takes priority over
@@ -387,10 +389,10 @@ impl<'g> Scope<'g>
     crate::ffi::library::lastErrno()
   }
 
-  /// OS error code captured alongside [`Scope::lastErrno`], under the same
-  /// `readErrno` flag. On Windows this is `GetLastError()` — the channel
-  /// most `Win32` functions actually report failure through. Always `None`
-  /// on Unix.
+  /// OS error captured alongside [`Scope::lastErrno`], under the same
+  /// `readErrno` flag. Windows only: `GetLastError()`, the channel most
+  /// `Win32` functions report failure through. Not compiled on Unix.
+  #[cfg(windows)]
   #[inline]
   pub fn lastOsError() -> Option<u32>
   {

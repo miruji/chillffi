@@ -79,8 +79,10 @@ thread_local!{
     Cell::new(None)
   };
 
-  /// Windows counterpart of `LastErrno`: `GetLastError`, read at the same
-  /// instant. Always `None` elsewhere — Unix has no second error channel.
+  /// Windows only. `GetLastError`, read at the same instant as `errno`.
+  /// 
+  /// Unix has no second error channel, so the slot is not compiled there.
+  #[cfg(windows)]
   static LastOsError: Cell<Option<u32>> = const
   {
     Cell::new(None)
@@ -114,9 +116,10 @@ pub fn takeLastCallbackPanic() -> Option<String>
   LastCallbackPanic.take()
 }
 
-/// Takes (and clears) the OS error code captured by the most recent call.
+/// Takes (and clears) the `GetLastError` code captured by the most recent call.
 /// 
-/// `None` on every platform but Windows.
+/// Windows only — Unix has no such channel.
+#[cfg(windows)]
 pub fn takeLastOsError() -> Option<u32>
 {
   LastOsError.take()
@@ -613,6 +616,7 @@ fn invokeFFI(
   if readErrno
   {
     LastErrno.set(Some(low::readErrno()));
+    #[cfg(windows)]
     LastOsError.set(low::readOsError());
   }
 

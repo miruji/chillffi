@@ -11,8 +11,9 @@ use chillffi::ffi::scope::Scope;
 ///
 /// On Windows there is a second error channel — `GetLastError()` — captured
 /// under the same `.errno()` / `setReadErrno` flag as `CRT` `errno`. Read it
-/// with [`Scope::lastOsError`]. There is no separate builder method: one flag
-/// controls both channels. On Unix `lastOsError()` is always `None`.
+/// with `Scope::lastOsError`, which exists only in the Windows build.
+/// There is no separate builder method: one flag controls both channels.
+/// On Unix the method is not compiled.
 fn main() -> ()
 {
   callErrno();

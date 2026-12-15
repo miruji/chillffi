@@ -38,7 +38,7 @@
 // =================================================================================================
 use super::Transport as TransportTrait;
 use super::{
-  CloneSide as CloneSideTrait, FFIRequest, FFIResponse,
+  CapturedErrno, CloneSide as CloneSideTrait, FFIRequest, FFIResponse,
   RuntimeSide as RuntimeSideTrait, ZygoteHandleBase
 };
 use crate::ffi::errors::FFIError;
@@ -509,7 +509,10 @@ fn handleRequest(request: FFIRequest, cache: &mut FxHashMap<String, Library>) ->
 {
   match executeFFI(request, cache)
   {
-    Ok(v) => FFIResponse::Ok(v, takeLastErrno(), takeLastOsError()),
+    Ok(v) => FFIResponse::Ok(v, CapturedErrno {
+      errno: takeLastErrno(),
+      osError: takeLastOsError()
+    }),
     Err(e) => FFIResponse::Err(e)
   }
 }
