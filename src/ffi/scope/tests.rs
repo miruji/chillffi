@@ -155,7 +155,7 @@ fn allocAligned() -> ()
 
 /// Verify that a single [`FFIScope`] can be reused across multiple FFI operations.
 ///
-/// All operations use the same zygote and scope. The test also verifies that
+/// All operations use the same `Zygote clone` and scope. The test also verifies that
 /// [`AllocatedMemory`] and [`Library`] remains tied to the scope lifetime.
 #[test]
 fn scopeRetention() -> ()
@@ -165,11 +165,11 @@ fn scopeRetention() -> ()
     let ffiScope: FFIScope = FFIScope::enter()?;
     let scope: Scope<'_> = ffiScope.scope();
 
-    // 1. load `libm`, call `sqrt(9.0)` — shares the same zygote.
+    // 1. load `libm`, call `sqrt(9.0)` — shares the same `Zygote clone`.
     let libm: Library = scope.load(LibmPath)?;
     let r1: f64 = libm.call("sqrt").arg::<f64>(9.0).result()?;
 
-    // 2. load `libc`, call `abs(-7)` on the same zygote clone.
+    // 2. load `libc`, call `abs(-7)` on the same `Zygote clone`.
     let libc: Library = scope.load(LibcPath)?;
     let _abs: i32 = libc.call("abs").arg::<i32>(-7).result()?;
 

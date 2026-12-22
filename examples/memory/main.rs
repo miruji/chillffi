@@ -14,11 +14,11 @@ use chillffi::ffi::types::primitive::Pointer;
 
 /// Four ownership boundaries when moving data across the FFI isolation boundary.
 ///
-/// 1. **Rust data** — owned on the `Runtime` side, copied into the clone for the
+/// 1. **Rust data** — owned on the `Runtime` side, copied into the `Zygote clone` for the
 ///    duration of a single call. C must not keep the pointer after the call returns.
 /// 
 /// 2. **chillffi allocation** (`scope.alloc` → `AllocatedMemory`) — allocated on
-///    the clone's heap, owned by us, freed automatically on `Drop`.
+///    the `Zygote clone`'s heap, owned by us, freed automatically on `Drop`.
 /// 
 /// 3. **C allocation, we free** (`malloc` / `strdup` + `Scope::free`) — C allocated,
 ///    we release through the same underlying allocator. `libc.call("free")` is an
@@ -46,9 +46,9 @@ fn main() -> ()
 
 /// 1. Rust-owned input.
 ///
-/// `Vec<u8>`, `&str`, `CString` are serialized over `IPC` into the clone for the
+/// `Vec<u8>`, `&str`, `CString` are serialized over `IPC` into the `Zygote clone` for the
 /// duration of the call. After the call returns the temporary buffer in the
-/// clone is gone — storing that pointer inside C would be a use-after-free.
+/// `Zygote clone` is gone — storing that pointer inside C would be a use-after-free.
 ///
 /// Safe pattern: pass data C only reads during the call (`strlen`, `atoi`, …).
 /// Unsafe pattern: pass a pointer that C keeps for later (globals, callback tables).
@@ -57,7 +57,7 @@ fn rustOwnedInput() -> ()
   let len: usize = ffi!(|scope| {
     let libc: Library = scope.load(LibcPath)?;
 
-    // Rust owns the bytes. `IPC` places a temporary copy in the clone;
+    // Rust owns the bytes. `IPC` places a temporary copy in the `Zygote clone`;
     // `strlen` only reads it for this call and does not retain the pointer.
     let len: usize = libc.call("strlen").arg(c"hello from rust").result()?;
     Ok(len)
@@ -71,7 +71,7 @@ fn rustOwnedInput() -> ()
 
 /// 2. `chillffi` allocation (`AllocatedMemory`).
 ///
-/// `scope.alloc` asks the clone to `malloc` on its heap and wraps the address
+/// `scope.alloc` asks the `Zygote clone` to `malloc` on its heap and wraps the address
 /// in `AllocatedMemory<'g>`. The lifetime `'g` is the `ffi!` block: the value
 /// cannot escape, and `Drop` sends `Free` automatically.
 ///
@@ -122,7 +122,7 @@ fn chillffiAllocation() -> ()
     libc.call(CloseSymbolName).arg(readFd).void()?;
     libc.call(CloseSymbolName).arg(writeFd).void()?;
 
-    // `fdsMem` and `bufMem` `Drop` here → `Free` is sent to the clone. No manual free.
+    // `fdsMem` and `bufMem` `Drop` here → `Free` is sent to the `Zygote clone`. No manual free.
     // Although manual free could be done if necessary.
     Ok(readBytes)
   }).expect("chillffi allocation failed");

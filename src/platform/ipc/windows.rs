@@ -1,38 +1,38 @@
 //! Windows backend for [`super::Transport`].
 //!
 //! True process cloning via `RtlCloneUserProcess`; `ipc-channel` for both
-//! planes, as on macOS. What differs is who the clone talks to:
+//! planes, as on macOS. What differs is who the `Zygote clone` talks to:
 //!
 //! - **Control plane** (`Runtime` ↔ `Main zygote`): one `IpcOneShotServer` set
-//!   up in the `Runtime`; `Main zygote` connects with `IpcSender::connect(name)`,
+//!   up in the `Runtime`; the `Main zygote` connects with `IpcSender::connect(name)`,
 //!   hands over its `IpcSender<ZygoteCommand>` + `IpcReceiver<ZygoteReply>`,
 //!   and the one-shot is dropped.
 //!
-//! - **Data plane** (`Runtime` ↔ Clone): the `Runtime` creates both channel pairs
-//!   itself. Per clone: the `Runtime` listens on a one-shot server and passes
-//!   its name in `SpawnClone`; `Main zygote` only clones and answers with the
-//!   `PID`; the clone opens its own short-lived setup server and tells the
-//!   `Runtime` its name; the `Runtime` sends the clone-side ends there.
+//! - **Data plane** (`Runtime` ↔ `Zygote clone`): the `Runtime` creates both channel pairs
+//!   itself. Per `Zygote clone`: the `Runtime` listens on a one-shot server and passes
+//!   its name in `SpawnClone`; the `Main zygote` only clones and answers with the
+//!   `PID`; the `Zygote clone` opens its own short-lived setup server and tells the
+//!   `Runtime` its name; the `Runtime` sends the `Zygote clone`-side ends there.
 //!
 //! # Why the `Runtime` is the rendezvous point
 //!
-//! `RtlCloneUserProcess` copies the memory of `Main zygote`, and `ipc-channel`
+//! `RtlCloneUserProcess` copies the memory of the `Main zygote`, and `ipc-channel`
 //! keeps process-wide state in it: its cached `PID` (`CURRENT_PROCESS_ID`,
-//! a `LazyLock`) is already resolved to the `PID` of `Main zygote` by its own
-//! `bootstrap` `send`. A clone that sends channel ends to a pipe owned by Main
-//! Zygote takes that pipe for its own (`server pid == cached pid`) and
-//! duplicates the handles into itself instead of into `Main zygote`. A pipe
+//! a `LazyLock`) is already resolved to the `PID` of the `Main zygote` by its own
+//! `bootstrap` `send`. A `Zygote clone` that sends channel ends to a pipe owned by
+//! the `Main zygote` takes that pipe for its own (`server pid == cached pid`) and
+//! duplicates the handles into itself instead of into the `Main zygote`. A pipe
 //! owned by the `Runtime` does not match the stale `PID`, so the same `send`
-//! works. `Main zygote` never sends channel ends after its `bootstrap`.
+//! works. The `Main zygote` never sends channel ends after its `bootstrap`.
 //!
 //! # Why the `Runtime` creates the long-lived channels
 //!
 //! Pipe names are UUIDs, and the `RNG` behind them (`ProcessPrng`) is copied
-//! together with the rest of the memory: clones of one `Main zygote` draw the
-//! same UUIDs. Names chosen by a clone would collide with those of its
-//! siblings, and `ipc-channel` keeps received handles open, so a dead clone
+//! together with the rest of the memory: `Zygote clone`s of one `Main zygote` draw the
+//! same UUIDs. Names chosen by a `Zygote clone` would collide with those of its
+//! siblings, and `ipc-channel` keeps received handles open, so a dead `Zygote clone`
 //! would go on occupying its names. The names of the long-lived channels come
-//! from the `Runtime` instead (an ordinary process), and the clone only creates
+//! from the `Runtime` instead (an ordinary process), and the `Zygote clone` only creates
 //! a setup server that lives for the duration of the `bootstrap`
 //! (`low::decorrelateRandom` moves it to its own place in the stream).
 // =================================================================================================
@@ -57,11 +57,11 @@ use std::thread;
 use std::time::{Duration, Instant};
 // =================================================================================================
 
-/// How long a clone may take to greet the `Runtime`.
+/// How long a `Zygote clone` may take to greet the `Runtime`.
 const CloneBootstrapTimeout: Duration = Duration::from_secs(20);
 
-/// Exit codes of a clone that failed during its `bootstrap`. Nobody reads the
-/// `stderr` of a clone reliably; the `Runtime` puts the code into its error.
+/// Exit codes of a `Zygote clone` that failed during its `bootstrap`. Nobody reads the
+/// `stderr` of a `Zygote clone` reliably; the `Runtime` puts the code into its error.
 const CloneExitSetupServer: u32 = 11;
 const CloneExitConnect: u32 = 12;
 const CloneExitHello: u32 = 13;
@@ -73,11 +73,11 @@ const CloneExitSetup: u32 = 14;
 #[derive(Serialize, Deserialize)]
 pub enum ZygoteCommand
 {
-  /// Ask `Main zygote` to `RtlCloneUserProcess` a clone.
+  /// Ask the `Main zygote` to `RtlCloneUserProcess` a `Zygote clone`.
   ///
   /// `bootstrapName` is the name of the [`IpcOneShotServer`] that the
-  /// `Runtime` listens on: the clone connects to it directly and greets the
-  /// `Runtime`, `Main zygote` never touches the data channels.
+  /// `Runtime` listens on: the `Zygote clone` connects to it directly and greets the
+  /// `Runtime`, the `Main zygote` never touches the data channels.
   SpawnClone { bootstrapName: String }
 }
 
@@ -85,15 +85,15 @@ pub enum ZygoteCommand
 #[derive(Serialize, Deserialize)]
 pub enum ZygoteReply
 {
-  /// The clone process exists; only its `PID`. No channel ends pass through
-  /// `Main zygote` — the clone and the `Runtime` settle them between themselves.
+  /// The `Zygote clone` process exists; only its `PID`. No channel ends pass through
+  /// the `Main zygote` — the `Zygote clone` and the `Runtime` settle them between themselves.
   Cloned { pid: u32 },
 
-  /// `cloneProcess()` failed inside `Main zygote`.
+  /// `cloneProcess()` failed inside the `Main zygote`.
   SpawnFailed
 }
 
-/// First message from `zygote` after connecting to `Runtime`'s [`IpcOneShotServer`].
+/// First message from the `Main zygote` after connecting to `Runtime`'s [`IpcOneShotServer`].
 #[derive(Serialize, Deserialize)]
 struct BootstrapToRuntime
 {
@@ -104,26 +104,26 @@ struct BootstrapToRuntime
   replyRx: IpcReceiver<ZygoteReply>
 }
 
-/// First message from a freshly cloned process → `Runtime`:
+/// First message from a fresh `Zygote clone` → `Runtime`:
 /// ```text
 /// I am up, my setup server is called `setupName`.
 /// ```
 #[derive(Serialize, Deserialize)]
 struct CloneHello
 {
-  /// Name of the clone's one-shot setup server.
+  /// Name of the `Zygote clone`'s one-shot setup server.
   setupName: String
 }
 
-/// `Runtime` → clone, over the setup server of the clone: the clone-side ends
+/// `Runtime` → `Zygote clone`, over the setup server of the `Zygote clone`: the `Zygote clone`-side ends
 /// of the two data channels the `Runtime` has created.
 #[derive(Serialize, Deserialize)]
 struct CloneSetup
 {
-  /// `Runtime` → Clone requests.
+  /// `Runtime` → `Zygote clone` requests.
   requestRx: IpcReceiver<FFIRequest>,
 
-  /// Clone → `Runtime` responses.
+  /// `Zygote clone` → `Runtime` responses.
   responseTx: IpcSender<FFIResponse>
 }
 
@@ -148,37 +148,37 @@ pub struct ZygoteHandle
 /// `Runtime`-side data endpoint.
 pub struct RuntimeSide
 {
-  /// `PID` of the clone, to say what became of it when the channel breaks.
+  /// `PID` of the `Zygote clone`, to say what became of it when the channel breaks.
   pub pid: u32,
 
-  /// `Runtime` → Clone requests.
+  /// `Runtime` → `Zygote clone` requests.
   pub requestTx: IpcSender<FFIRequest>,
 
-  /// Clone → `Runtime` responses.
+  /// `Zygote clone` → `Runtime` responses.
   pub responseRx: IpcReceiver<FFIResponse>
 }
 
-/// Clone-side data endpoint.
+/// `Zygote clone`-side data endpoint.
 pub struct CloneSide
 {
-  /// `Runtime` → Clone requests.
+  /// `Runtime` → `Zygote clone` requests.
   pub requestRx: IpcReceiver<FFIRequest>,
 
-  /// Clone → `Runtime` responses.
+  /// `Zygote clone` → `Runtime` responses.
   pub responseTx: IpcSender<FFIResponse>
 }
 
-/// Clone spawn result: `PID` and `Runtime`-side data channel ends.
+/// `Zygote clone` spawn result: `PID` and `Runtime`-side data channel ends.
 #[derive(Serialize, Deserialize)]
 pub struct Bootstrap
 {
-  /// `PID` of the freshly created clone.
+  /// `PID` of the freshly created `Zygote clone`.
   pub pid: u32,
 
-  /// `Runtime` → Clone requests.
+  /// `Runtime` → `Zygote clone` requests.
   pub requestTx: IpcSender<FFIRequest>,
 
-  /// Clone → `Runtime` responses.
+  /// `Zygote clone` → `Runtime` responses.
   pub responseRx: IpcReceiver<FFIResponse>
 }
 
@@ -207,12 +207,12 @@ impl TransportTrait for Transport
       .stderr(Stdio::inherit())
       .spawn()?;
 
-    // Zygote connects, sends `BootstrapToRuntime { commandTx, replyRx }`.
+    // the `Main zygote` connects, sends `BootstrapToRuntime { commandTx, replyRx }`.
     let (_rx, bootstrap): (
       IpcReceiver<BootstrapToRuntime>,
       BootstrapToRuntime
     ) = server.accept().map_err(|e| {
-      io::Error::other(format!("zygote bootstrap accept: {e}"))
+      io::Error::other(format!("`Main zygote` bootstrap accept: {e}"))
     })?;
 
     Ok(ZygoteHandle {
@@ -222,7 +222,7 @@ impl TransportTrait for Transport
     })
   }
 
-  /// `Runtime` asks `Main zygote` to clone a process and hands the clone its
+  /// `Runtime` asks the `Main zygote` to clone a process and hands the `Zygote clone` its
   /// channel ends (see the module docs).
   fn sendSpawnClone(handle: &Self::ZygoteHandle) -> io::Result<Self::Bootstrap>
   {
@@ -262,26 +262,26 @@ impl TransportTrait for Transport
     {
       ZygoteReply::Cloned { pid } => pid,
       ZygoteReply::SpawnFailed => return Err(io::Error::other(
-        "Main zygote failed to create a clone (RtlCloneUserProcess failed)"
+        "`Main zygote` failed to create a `Zygote clone` (`RtlCloneUserProcess` failed)"
       ))
     };
     if pid == 0
     {
       return Err(io::Error::other(
-        "Main zygote failed to create a clone (pid=0)"
+        "`Main zygote` failed to create a `Zygote clone` (pid=0)"
       ));
     }
 
-    // The clone is up and has opened its setup server.
+    // The `Zygote clone` is up and has opened its setup server.
     let hello: CloneHello = acceptHello(server, &serverName, pid)?;
 
-    // Hand it its ends. The clone owns the server of this pipe, so
-    // `ipc-channel` duplicates the handles straight into the clone.
+    // Hand it its ends. The `Zygote clone` owns the server of this pipe, so
+    // `ipc-channel` duplicates the handles straight into the `Zygote clone`.
     let setupTx: IpcSender<CloneSetup> = IpcSender::connect(hello.setupName)
       .map_err(|e| {
         low::killProcess(pid);
         io::Error::other(format!(
-          "connecting to the setup server of clone {pid} failed: {e} ({})",
+          "connecting to the setup server of `Zygote clone` {pid} failed: {e} ({})",
           cloneStatus(pid)
         ))
       })?;
@@ -290,7 +290,7 @@ impl TransportTrait for Transport
       .map_err(|e| {
         low::killProcess(pid);
         io::Error::other(format!(
-          "sending the channels to clone {pid} failed: {e} ({})",
+          "sending the channels to `Zygote clone` {pid} failed: {e} ({})",
           cloneStatus(pid)
         ))
       })?;
@@ -328,7 +328,7 @@ impl TransportTrait for Transport
 
 impl RuntimeSideTrait for RuntimeSide
 {
-  /// Sends an FFI request to the clone.
+  /// Sends an FFI request to the `Zygote clone`.
   fn send(&self, request: FFIRequest) -> Result<(), String>
   {
     self
@@ -336,13 +336,13 @@ impl RuntimeSideTrait for RuntimeSide
       .send(request)
       .map_err(|e| {
         format!(
-          "Zygote clone IPC failed while sending request: {e} ({})",
+          "`Zygote clone` IPC failed while sending request: {e} ({})",
           cloneStatus(self.pid)
         )
       })
   }
 
-  /// Receives an FFI response from the clone.
+  /// Receives an FFI response from the `Zygote clone`.
   fn recv(&self) -> Result<FFIResponse, String>
   {
     self
@@ -350,7 +350,7 @@ impl RuntimeSideTrait for RuntimeSide
       .recv()
       .map_err(|e| {
         format!(
-          "Zygote clone IPC failed while reading response: {e} ({})",
+          "`Zygote clone` IPC failed while reading response: {e} ({})",
           cloneStatus(self.pid)
         )
       })
@@ -375,7 +375,7 @@ impl CloneSideTrait for CloneSide
         Err(_) => std::process::exit(0)
       };
 
-      // `catch_unwind`: a panic inside the clone must not abort the process
+      // `catch_unwind`: a panic inside the `Zygote clone` must not abort the process
       // (the `Runtime` would only see a dead channel). Convert to
       // `FFIResponse::Err`. Note: true AVs / `SEH` still kill the process —
       // that is intentional isolation.
@@ -385,7 +385,7 @@ impl CloneSideTrait for CloneSide
         })) {
           Ok(r) => r,
           Err(_) => FFIResponse::Err(FFIError::Other(
-            "clone panicked while handling request".into()
+            "`Zygote clone` panicked while handling request".into()
           ))
         };
 
@@ -398,20 +398,20 @@ impl CloneSideTrait for CloneSide
 
 // =================================================================================================
 
-/// Human-readable fate of a clone, for error messages.
+/// Human-readable fate of a `Zygote clone`, for error messages.
 fn cloneStatus(pid: u32) -> String
 {
   match low::processExitCode(pid)
   {
-    None => format!("clone {pid} is running"),
+    None => format!("`Zygote clone` {pid} is running"),
     Some(code) => format!(
-      "clone {pid} exited with code {code:#x}: {}",
+      "`Zygote clone` {pid} exited with code {code:#x}: {}",
       cloneExitReason(code)
     )
   }
 }
 
-/// What an exit code of a clone most likely means.
+/// What an exit code of a `Zygote clone` most likely means.
 const fn cloneExitReason(code: u32) -> &'static str
 {
   match code
@@ -428,13 +428,13 @@ const fn cloneExitReason(code: u32) -> &'static str
   }
 }
 
-/// Waits for the greeting of the clone `PID`.
+/// Waits for the greeting of the `Zygote clone` `PID`.
 ///
-/// `IpcOneShotServer::accept` has no timeout, and a clone that died (or hung)
+/// `IpcOneShotServer::accept` has no timeout, and a `Zygote clone` that died (or hung)
 /// before connecting would block the `Runtime` forever. A watchdog thread
-/// watches the clone and, once it exits or [`CloneBootstrapTimeout`] passes,
+/// watches the `Zygote clone` and, once it exits or [`CloneBootstrapTimeout`] passes,
 /// unblocks `accept` by connecting to the server and dropping the connection.
-/// The failure then carries the reason, including the exit code of the clone.
+/// The failure then carries the reason, including the exit code of the `Zygote clone`.
 fn acceptHello(
   server: IpcOneShotServer<CloneHello>,
   serverName: &str,
@@ -457,7 +457,7 @@ fn acceptHello(
         }
         else if Instant::now() >= deadline
         {
-          Some(format!("clone {pid} did not bootstrap within {CloneBootstrapTimeout:?}"))
+          Some(format!("`Zygote clone` {pid} did not bootstrap within {CloneBootstrapTimeout:?}"))
         }
         else
         {
@@ -480,7 +480,7 @@ fn acceptHello(
     Err(e) =>
     {
       low::killProcess(pid);
-      return Err(io::Error::other(format!("clone watchdog spawn failed: {e}")));
+      return Err(io::Error::other(format!("`Zygote clone` watchdog spawn failed: {e}")));
     }
   };
 
@@ -493,10 +493,10 @@ fn acceptHello(
     Ok((_rx, hello)) => Ok(hello),
     Err(e) =>
     {
-      // Never leave a clone nobody owns.
+      // Never leave a `Zygote clone` nobody owns.
       low::killProcess(pid);
       Err(io::Error::other(
-        reason.unwrap_or_else(|| format!("clone {pid} bootstrap accept failed: {e}"))
+        reason.unwrap_or_else(|| format!("`Zygote clone` {pid} bootstrap accept failed: {e}"))
       ))
     }
   }
@@ -525,7 +525,7 @@ fn zygoteLoop(serverName: String) -> !
   low::ignoreChildExits();
 
   // Resolve the ntdll `CSR` data block [`CsrServerApiRoutine` .. `RtlpEnvironLookupTable`)
-  // and `kernelbase!CtrlRoutine` once, in the healthy zygote, before any clone is
+  // and `kernelbase!CtrlRoutine` once, in the healthy `Main zygote`, before any `Zygote clone` is
   // spawned. Children inherit the cached addresses via CoW and use them in
   // `reconnectCsr()` to zero the stale block, call `CsrClientConnectToServer`
   // for `BASESRV` + `USERSRV`, and `RtlRegisterThreadWithCsrss`. No-op on Unix.
@@ -576,14 +576,14 @@ fn zygoteLoop(serverName: String) -> !
             let _ = replyTx.send(ZygoteReply::Cloned { pid });
           }
           Err(low::StatusProcessCloned) => {
-            // We are the clone: drop the env marker, so the processes it
+            // We are the `Zygote clone`: drop the env marker, so the processes it
             // spawns do not inherit it.
             crate::zygote::dropZygoteMarker();
 
             std::mem::forget(commandRx);
             std::mem::forget(replyTx);
 
-            // We are the clone. The inherited ntdll `CSR` data block
+            // We are the `Zygote clone`. The inherited ntdll `CSR` data block
             // (`CsrPortHandle`, `CsrInitOnceDone`, `CsrPortHeap`, `CsrHeap`, ...)
             // references the parent's `CSR_PROCESS` on the `csrss.exe` side.
             // Any `Win32`/`basesrv` call (`reattachConsole`, `_stat64` in
@@ -599,7 +599,7 @@ fn zygoteLoop(serverName: String) -> !
             // `reattachConsole` goes through `Win32` → `CSRSS`. If `CSR` was
             // not reconnected (`ARM64` without a resolved block), the
             // stale ALPC port makes `FreeConsole`/`AttachConsole` hang —
-            // the clone never reaches `cloneBootstrapLoop`, and the
+            // the `Zygote clone` never reaches `cloneBootstrapLoop`, and the
             // `Runtime` waits for the `bootstrap` until its watchdog fires.
             if csrOk {
               low::reattachConsole();
@@ -616,15 +616,15 @@ fn zygoteLoop(serverName: String) -> !
   }
 }
 
-/// Exits a clone that failed during its `bootstrap`.
+/// Exits a `Zygote clone` that failed during its `bootstrap`.
 fn cloneExit(code: u32) -> !
 {
   std::process::exit(code as i32)
 }
 
-/// Bootstrap loop in a freshly cloned process.
+/// Bootstrap loop in a fresh `Zygote clone`.
 ///
-/// Nothing that was created before the clone is usable in it (its handle
+/// Nothing that was created before the `Zygote clone` existed is usable in it (its handle
 /// table is empty), so it starts from scratch: opens a setup server, greets
 /// the `Runtime` (`helloName`) with the name of it, and receives its data
 /// channels there.
@@ -667,7 +667,7 @@ fn cloneBootstrapLoop(helloName: String) -> !
         cloneExit(CloneExitSetup)
       }
     };
-  // Free the name of the setup server: the next clone may draw the same one.
+  // Free the name of the setup server: the next `Zygote clone` may draw the same one.
   drop(setupRx);
 
   let cache: &mut FxHashMap<String, Library> =

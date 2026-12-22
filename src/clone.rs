@@ -17,7 +17,7 @@ use std::ffi::c_void;
 use std::sync::OnceLock;
 // =================================================================================================
 
-/// Callback registry inside the clone (not parent).
+/// Callback registry inside the `Zygote clone` (not parent).
 struct CallbackWrapper
 {
   /// The decoded Rust closure to be invoked.
@@ -72,7 +72,7 @@ thread_local!{
   /// `readErrno` asked for it — `None` otherwise, including for requests that
   /// never reach `invokeFFI` at all (`Alloc`, `Free`, `ReadMemory`, ...).
   ///
-  /// `errno` lives inside this clone's memory and nothing else touches it
+  /// `errno` lives inside this `Zygote clone`'s memory and nothing else touches it
   /// between the C call and the read, same reasoning as `CallbackPanicked`.
   static LastErrno: Cell<Option<i32>> = const 
   {
@@ -100,7 +100,7 @@ thread_local!{
 
 /// Takes (and clears) the `errno` captured by the most recent call, if any.
 /// 
-/// Called once per request by `zygote::handleRequest` to build the response —
+/// Called once per request by the platform's `handleRequest` to build the response —
 /// `None` means either the call didn't ask for `errno`, or this request wasn't a call at all.
 pub fn takeLastErrno() -> Option<i32>
 {
@@ -526,7 +526,7 @@ fn prepareFFIArgs<'a>(
 /// `cif.call()` executes (whichever arm matched) — the only code between that
 /// call and the read is trivial Rust value construction (int casts, enum
 /// wrapping), nothing that can itself touch `errno`. Stashed into `LastErrno`
-/// for `zygote::handleRequest` to pick up; left `None` when not requested,
+/// for the platform's `handleRequest` to pick up; left `None` when not requested,
 /// so callers that don't need it pay nothing extra.
 #[inline]
 fn invokeFFI(
@@ -612,7 +612,7 @@ fn invokeFFI(
 
   // Immediately after `cif.call()` (see the doc comment above), before
   // anything else in the caller's chain — including panic checking in
-  // `invokeAtPointer` — gets a chance to touch this clone's state.
+  // `invokeAtPointer` — gets a chance to touch this `Zygote clone`'s state.
   if readErrno
   {
     LastErrno.set(Some(low::readErrno()));
@@ -694,7 +694,7 @@ fn structLayout(fields: &[Type]) -> Result<(Vec<usize>, usize), FFIError>
 }
 
 /// Reads a dynamically-typed struct's fields directly out of this process's
-/// (the zygote clone's) own memory at `base`. `fields` is an ordinary
+/// (`Zygote clone`'s) own memory at `base`. `fields` is an ordinary
 /// runtime `Vec<Type>` — this is the whole point: no `T: bytemuck::Pod`,
 /// no `#[repr(C)]` Rust struct needs to exist for the shape being read.
 fn readStructAt(base: usize, fields: &[Type]) -> Result<Value, FFIError>
@@ -798,7 +798,7 @@ fn writeRet(ret: &mut c_void, value: Value, t: &Type)
 
 // =================================================================================================
 
-/// Dispatches an FFI request inside the zygote clone to the appropriate handler.
+/// Dispatches an FFI request inside the `Zygote clone` to the appropriate handler.
 pub fn executeFFI(
   request: FFIRequest,
   cache: &mut FxHashMap<String, Library>
@@ -931,7 +931,7 @@ pub fn executeFFI(
   }
 }
 
-/// Executes inside the forked `Zygote clone`, not the `zygote` itself;
+/// Executes inside the forked `Zygote clone`, not the `Main zygote` itself;
 ///
 /// performs `dlopen` of a specific library and calls the function through `libffi`.
 fn executeCall(
@@ -954,7 +954,7 @@ fn executeCall(
     }
   }
 
-  // This code is executed in a clone of the `Main zygote`;
+  // This code is executed in a `Zygote clone` of the `Main zygote`;
   // All resources will be automatically released when the process terminates.
 
   // Retrieve the library from the cache or load it from disk on the first call.
@@ -987,7 +987,7 @@ fn executeCall(
 /// Calls a raw function pointer directly — no `dlopen`/`dlsym`, the address
 /// is already known (typically a pointer previously returned by another
 /// FFI call, e.g. `signal()`'s return value, or a pointer read out of a
-/// dispatch table). Only meaningful within the same clone the pointer came
+/// dispatch table). Only meaningful within the same `Zygote clone` the pointer came
 /// from — same rules as `Value::Pointer`'s own lifetime.
 fn executeCallPointer(
   pointer: usize,

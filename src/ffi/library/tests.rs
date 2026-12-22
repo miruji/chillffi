@@ -150,7 +150,7 @@ fn path() -> ()
 // ===============================================================================================
 
 /// `scope.load` never touches the filesystem — resolution is lazy, and
-/// `dlopen` only happens inside the clone on the first real call. Checks
+/// `dlopen` only happens inside the `Zygote clone` on the first real call. Checks
 /// that a bad path is reported there, as [`FFIError::LibraryLoadFailed`].
 #[test]
 fn libraryLoadFailed() -> ()
@@ -210,7 +210,7 @@ fn abs() -> ()
 
 /// End-to-end variadic call: `sprintf(char *str, const char *format, ...)`
 /// — two fixed arguments followed by variadic ones, with the formatted
-/// string read back out of zygote memory.
+/// string read back out of the `Zygote clone` memory.
 #[test]
 fn variadicSprintf() -> ()
 {

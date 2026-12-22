@@ -60,7 +60,7 @@ You can also run them via:
 > [!IMPORTANT]
 >
 > Examples and tests require using the `autoInit` flag by default: `#[ctor]` runs
-> `Main zygote` before the call to `main()`, so they do not require any additional explicit setup.
+> the `Main zygote` before the call to `main()`, so they do not require any additional explicit setup.
 >
 > The `--no-default-features` flag is not intended for them and you will get skips or an error.
 > This is done intentionally, because it is a narrower scenario than the usual one.
@@ -186,8 +186,8 @@ This is also different from the WASM approach - because we preserve a true nativ
 
 ### 🛠️ How it works
 
-1. Before your code starts running, a Zygote is created - it is an empty process for cloning itself and isolating FFI.
-2. When work with FFI is required - a copy is created from the zygote.
+1. Before your code starts running, a `Main zygote` is created - it is an empty process for cloning itself and isolating FFI.
+2. When work with FFI is required - a `Zygote clone` is created from the `Main zygote`.
 3. Data and descriptors are transferred through a secure socket channel in memory.
 4. In case of errors, the supervisor intercepts the `Zygote clone` crash and returns the error to Rust, keeping your application stable.
 
@@ -218,7 +218,7 @@ This is also different from the WASM approach - because we preserve a true nativ
 
 The `chillffi` API can be ported to other programming languages.
 
-The manual zygote setup (`--no-default-features`: one `chillffi::init` call at the very start of the
+The manual `Main zygote` setup (`--no-default-features`: one `chillffi::init` call at the very start of the
 host; a port without `re-exec` passes its own launch command via `init(Some(command))`, and the
 spawned process calls `init` again) and the `Scope retain` mechanism also make it possible to
 port chillffi to interpreted languages.

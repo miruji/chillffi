@@ -26,7 +26,7 @@ fn sqrt() -> ()
   println!("ok: sqrt(4.0) = {result}");
 }
 
-/// Second independent `ffi!` block — a separate clone.
+/// Second independent `ffi!` block — a separate `Zygote clone`.
 fn multipleCallsSameScope() -> ()
 {
   let result: i32 = ffi!(|scope| {

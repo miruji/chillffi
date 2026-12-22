@@ -8,9 +8,9 @@ use std::marker::PhantomData;
 // =================================================================================================
 
 /// `AllocatedMemory` itself is needed when allocating memory on the Rust side;
-/// It is an RAII wrapper over memory allocated on the heap of the zygote
-/// clone via [`Scope::alloc`](crate::ffi::scope::Scope::alloc); Automatically sends a `Free` request 
-/// when going out of scope (`Drop`).
+/// It is an RAII wrapper over memory allocated on the heap of the `Zygote clone`
+/// via [`Scope::alloc`](crate::ffi::scope::Scope::alloc); Automatically sends
+/// a `Free` request when going out of scope (`Drop`).
 ///
 /// Important: [`Scope`](crate::ffi::scope::Scope) has its own functions for working with memory -
 /// they are also needed, but only when the memory region was not created by us.
@@ -24,19 +24,19 @@ use std::marker::PhantomData;
 /// Until it is `'static` — the value physically cannot be returned from [`crate::ffi!`] outside.
 pub struct AllocatedMemory<'g>
 {
-  /// Raw address of the allocated memory block in the zygote heap.
+  /// Raw address of the allocated memory block in the `Zygote clone` heap.
   address: usize,
-  
+
   /// Size of the allocated memory block in bytes.
   length: usize,
-  
+
   /// Phantom lifetime marker tying the allocation to the [`crate::ffi!`] scope.
   _scope: PhantomData<&'g ()>
 }
 
 impl<'g> AllocatedMemory<'g>
 {
-  /// Creates a new wrapper for a raw zygote allocation.
+  /// Creates a new wrapper for a raw `Zygote clone` allocation.
   pub(in crate::ffi) const fn new(address: usize, length: usize) -> Self
   {
     Self {
@@ -63,7 +63,7 @@ impl<'g> AllocatedMemory<'g>
     Pointer(self.address)
   }
 
-  /// Reads the entire allocated memory block from the zygote as raw bytes.
+  /// Reads the entire allocated memory block from the `Zygote clone` as raw bytes.
   pub fn read(&self) -> Result<Vec<u8>, FFIError>
   {
     let val: Value = sendRawRequest(
@@ -75,7 +75,7 @@ impl<'g> AllocatedMemory<'g>
     val.try_into()
   }
 
-  /// Writes a value into the allocated memory block in the zygote.
+  /// Writes a value into the allocated memory block in the `Zygote clone`.
   pub fn write(&self, value: impl FfiArg) -> Result<(), FFIError>
   {
     sendRawRequest(
@@ -107,7 +107,7 @@ impl<'g> AllocatedMemory<'g>
       )));
     }
 
-    // Read only the bytes `T` needs from zygote memory — not the whole block,
+    // Read only the bytes `T` needs from the `Zygote clone` memory — not the whole block,
     // which may be much larger than `T`.
     let bytes: Vec<u8> = sendRawRequest(
       FFIRequest::ReadMemory {
@@ -137,7 +137,7 @@ impl<'g> AllocatedMemory<'g>
   ///
   /// `T` must be `#[repr(C)]` and implement [`Pod`] from `bytemuck`.
   ///
-  /// The entire struct is serialized to bytes and written to the zygote's memory.
+  /// The entire struct is serialized to bytes and written to the `Zygote clone`'s memory.
   pub fn writeStruct<T: Pod + Zeroable>(&self, value: &T) -> Result<(), FFIError>
   {
     let expectedSize: usize = size_of::<T>();
@@ -161,7 +161,7 @@ impl<'g> AllocatedMemory<'g>
 
 impl<'g> Drop for AllocatedMemory<'g>
 {
-  /// Automatically frees the allocated memory in the zygote on scope exit.
+  /// Automatically frees the allocated memory in the `Zygote clone` on scope exit.
   fn drop(&mut self) -> ()
   {
     if self.address != 0 {

@@ -14,7 +14,7 @@ pub enum FFIError
   /// The call is executed outside the context of the [`crate::ffi!`] macro.
   NoActiveZygoteScope,
   
-  /// `IPC` communication failure with the zygote process.
+  /// `IPC` communication failure with the `Zygote clone` process.
   ZygoteCommunicationFailed(String),
 
   // ===============================================================================================

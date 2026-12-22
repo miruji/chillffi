@@ -4,7 +4,7 @@ use crate::platform::{platformExt, LibmPath};
 // ===============================================================================================
 
 /// The headline guarantee of this crate: a real `SIGSEGV` inside an
-/// isolated clone must surface as `Err`, never take down the process
+/// isolated `Zygote clone` must surface as `Err`, never take down the process
 /// running this test. Uses `examples/isolation/crash.c`, built by
 /// `build.rs` for every `cargo build`/`cargo test`, not just `cargo run
 /// --example isolation`.
@@ -18,7 +18,7 @@ fn segfaultIsIsolated() -> ()
   });
 
   let err: FFIError =
-    result.expect_err("a segfaulting clone must not report success");
+    result.expect_err("a segfaulting `Zygote clone` must not report success");
   assert!(
     matches!(err, FFIError::ZygoteCommunicationFailed(_)),
     "unexpected error: {err:?}"
@@ -36,17 +36,17 @@ fn abortIsIsolated() -> ()
   });
 
   let err: FFIError =
-    result.expect_err("an aborting clone must not report success");
+    result.expect_err("an aborting `Zygote clone` must not report success");
   assert!(
     matches!(err, FFIError::ZygoteCommunicationFailed(_)),
     "unexpected error: {err:?}"
   );
 }
 
-/// A crashed clone must not affect the `Main zygote`: a completely
+/// A crashed `Zygote clone` must not affect the `Main zygote`: a completely
 /// unrelated `ffi!` block right after still succeeds. Each `ffi!` forks
-/// its own fresh clone from the always-alive `Main zygote` — a crashed
-/// clone never touches the `Main zygote` itself, so this needs no
+/// its own fresh `Zygote clone` from the always-alive `Main zygote` — a crashed
+/// `Zygote clone` never touches the `Main zygote` itself, so this needs no
 /// supervisor-restart delay to be meaningful.
 #[test]
 fn runtimeSurvivesAfterCrash() -> ()
@@ -62,7 +62,7 @@ fn runtimeSurvivesAfterCrash() -> ()
     let libm: Library = scope.load(LibmPath)?;
     libm.call("sqrt").arg::<f64>(16.0).result()
   })
-  .expect("runtime should survive a crashed clone");
+  .expect("runtime should survive a crashed `Zygote clone`");
 
   assert!((result - 4.0).abs() < f64::EPSILON);
 }
@@ -72,7 +72,7 @@ fn runtimeSurvivesAfterCrash() -> ()
 /// Repeated sequential `ffi!` blocks stress the control plane:
 /// each iteration does `SpawnClone` → `IPC bootstrap` → `drop`/`kill`.
 /// This is the minimal regression for the `IPC` race that previously
-/// appeared only under high test volume (many independent clones
+/// appeared only under high test volume (many independent `Zygote clone`s
 /// from one `Main zygote` in a single process).
 #[test]
 fn sequentialCloneStress() -> ()
@@ -86,7 +86,7 @@ fn sequentialCloneStress() -> ()
       libm.call("sqrt").arg::<f64>(4.0).result()
     })
     .unwrap_or_else(|e| {
-      panic!("sequential clone stress failed on iteration {i}: {e}")
+      panic!("sequential `Zygote clone` stress failed on iteration {i}: {e}")
     });
 
     assert!(
@@ -119,7 +119,7 @@ fn concurrentCloneStress() -> ()
             libm.call("sqrt").arg::<f64>(4.0).result()
           })
           .unwrap_or_else(|e| {
-            panic!("concurrent clone stress failed on thread {t} iteration {i}: {e}")
+            panic!("concurrent `Zygote clone` stress failed on thread {t} iteration {i}: {e}")
           });
 
           assert!(
@@ -133,11 +133,11 @@ fn concurrentCloneStress() -> ()
 
   for handle in handles
   {
-    handle.join().expect("concurrent clone stress thread panicked");
+    handle.join().expect("concurrent `Zygote clone` stress thread panicked");
   }
 }
 
-/// Pure `create`/`drop` of clones without any FFI call.
+/// Pure `create`/`drop` of `Zygote clone`s without any FFI call.
 /// Isolates the control-plane path (`SpawnClone` + `channel`
 /// `bootstrap` + `kill`) from library loading and `libffi` work.
 #[test]
@@ -163,14 +163,14 @@ fn regularHostMarker() -> ()
   println!("chillffiRegularHost");
 }
 
-/// The `zygote` role is decided by the env marker alone:
+/// The `Main zygote` role is decided by the env marker alone:
 /// the arguments of the host are not inspected at all.
 #[test]
 fn envMarkerDecidesTheZygoteRole() -> ()
 {
   let exe: std::path::PathBuf = std::env::current_exe().unwrap();
 
-  // 1. The marker alone puts the process into the `zygote` role: it never
+  // 1. The marker alone puts the process into the `Main zygote` role: it never
   //    reaches the test body and fails to connect to a non-existent server.
   let marked: std::process::Output = std::process::Command::new(&exe)
     .args(["--exact", "zygote::tests::regularHostMarker", "--nocapture"])
@@ -180,7 +180,7 @@ fn envMarkerDecidesTheZygoteRole() -> ()
 
   assert!(
     !marked.status.success(),
-    "a marked process must enter the `zygote` role, not run the test"
+    "a marked process must enter the `Main zygote` role, not run the test"
   );
   assert!(
     !String::from_utf8_lossy(&marked.stdout).contains("chillffiRegularHost"),

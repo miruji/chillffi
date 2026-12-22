@@ -4,7 +4,7 @@ use std::ffi::c_void;
 use crate::platform::low;
 // =================================================================================================
 
-/// Lets the kernel reap terminated clones so the `Main zygote` never
+/// Lets the kernel reap terminated `Zygote clone`s so the `Main zygote` never
 /// accumulates zombies. Must only be called there — with `SIGCHLD` ignored
 /// in the `Runtime`, `waitpid` in `supervisorLoop` would fail with `ECHILD`.
 pub fn ignoreChildExits() -> ()
@@ -12,7 +12,7 @@ pub fn ignoreChildExits() -> ()
   unsafe{ libc::signal(libc::SIGCHLD, libc::SIG_IGN); }
 }
 
-/// A clone is a crash domain, not a cooperating peer — kill it outright.
+/// A `Zygote clone` is a crash domain, not a cooperating peer — kill it outright.
 pub fn killProcess(pid: low::ProcessId) -> ()
 {
   unsafe{ libc::kill(pid as libc::pid_t, libc::SIGKILL); }

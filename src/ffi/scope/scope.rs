@@ -130,7 +130,7 @@ impl<'g> Scope<'g>
 
   /// Overrides `errno` capture for every call made through this scope.
   ///
-  /// When enabled, the `errno` left by the call is read inside the clone right
+  /// When enabled, the `errno` left by the call is read inside the `Zygote clone` right
   /// after it returns, and becomes available via [`Scope::lastErrno`].
   /// On Windows the same capture also records `GetLastError`
   /// (`Scope::lastOsError` — that method is not part of the Unix build).
@@ -170,7 +170,7 @@ impl<'g> Scope<'g>
 
   // ===============================================================================================
 
-  /// Allocates `length` bytes in the clone's heap.
+  /// Allocates `length` bytes in the `Zygote clone`'s heap.
   pub fn alloc(&self, length: usize) -> Result<AllocatedMemory<'g>, FFIError>
   {
     let stack: &mut Option<HeavyStack> = unsafe{ &mut *self.guard.inner.get() };
@@ -190,7 +190,7 @@ impl<'g> Scope<'g>
     }
   }
 
-  /// Allocates enough zygote heap memory to hold a dynamically-shaped C
+  /// Allocates enough `Zygote clone` heap memory to hold a dynamically-shaped C
   /// struct with the given field layout. 
   ///
   /// Unlike [`Scope::alloc`], the byte size isn't supplied by the caller 
@@ -198,7 +198,7 @@ impl<'g> Scope<'g>
   /// exists as C source, so guessing it by hand is exactly how 
   /// `malloc(sizeof(struct ...))` bugs happen on a new target.
   ///
-  /// It's resolved on the clone side instead, by the same
+  /// It's resolved on the `Zygote clone` side instead, by the same
   /// ABI-aware layout math [`Scope::readDynamicStruct`]/
   /// [`Scope::writeDynamicStruct`] already use.
   pub fn allocStruct(&self, fields: &[Type]) -> Result<AllocatedMemory<'g>, FFIError>
@@ -221,7 +221,7 @@ impl<'g> Scope<'g>
     }
   }
 
-  /// Allocates `length` bytes in the clone's heap with the specified `alignment`.
+  /// Allocates `length` bytes in the `Zygote clone`'s heap with the specified `alignment`.
   ///
   /// Uses `posix_memalign` under the hood, so `alignment` must be a power of 2
   /// and at least the size of a `void*` (typically `8 bytes` on `64-bit` systems).
@@ -240,7 +240,7 @@ impl<'g> Scope<'g>
       });
     }
 
-    // Memory allocation through `zygote` with alignment.
+    // Memory allocation through the `Zygote clone` with alignment.
     match sendRawRequest(FFIRequest::AllocAligned { length, alignment })? {
       Value::Pointer(address) => Ok(AllocatedMemory::new(address, length)),
       _ => Err(FFIError::Other("AllocAligned did not return a pointer".to_string()))
@@ -257,7 +257,7 @@ impl<'g> Scope<'g>
     Ok(())
   }
 
-  /// Reads `length` bytes at `pointer` from the clone's memory.
+  /// Reads `length` bytes at `pointer` from the `Zygote clone`'s memory.
   #[inline]
   pub fn readMemory(pointer: impl Into<usize>, length: usize) -> Result<Vec<u8>, FFIError>
   {
@@ -268,7 +268,7 @@ impl<'g> Scope<'g>
     value.try_into()
   }
 
-  /// Writes data from [`FfiArg`] into the clone's memory at `pointer`.
+  /// Writes data from [`FfiArg`] into the `Zygote clone`'s memory at `pointer`.
   pub fn writeMemory(pointer: impl Into<usize>, value: impl FfiArg) -> Result<(), FFIError>
   {
     sendRawRequest(FFIRequest::WriteMemory {
@@ -403,7 +403,7 @@ impl<'g> Scope<'g>
 
   /// Registers a closure built with [`crate::callback!`] as an FFI-callable function
   /// (e.g. a `qsort` comparator). Capture is automatic at the macro call site,
-  /// this method only ships the already-built closure to the clone:
+  /// this method only ships the already-built closure to the `Zygote clone`:
   pub fn callback(
     &self,
     f: crate::ffi::callback::sendable::Sendable
@@ -439,12 +439,12 @@ impl<'g> Drop for Scope<'g>
 /// RAII owner of an isolated FFI execution context.
 ///
 /// Created by [`FFIScope::enter`]. Holds:
-/// - a cloned zygote process and its `IPC` socket — any FFI operation sent
-///   through this thread's stack lands in this clone,
+/// - a `Zygote clone` process and its `IPC` socket — any FFI operation sent
+///   through this thread's stack lands in this `Zygote clone`,
 /// - an internal `ScopeGuard` that anchors the `'g` lifetime of [`Scope`],
 ///   [`AllocatedMemory<'g>`] and [`Library<'g>`].
 ///
-/// On drop: the zygote is killed, the guard is released, and any
+/// On drop: the `Zygote clone` is killed, the guard is released, and any
 /// [`AllocatedMemory<'g>`] / [`Library<'g>`] still alive is not freed
 /// automatically (their own `Drop` runs only while `'g` is still valid — by
 /// construction it has been, because we are now at the end of the borrow).
@@ -458,7 +458,7 @@ impl<'g> Drop for Scope<'g>
 /// interpreter, or code generated from another language.
 pub struct FFIScope
 {
-  /// RAII handle that keeps the cloned zygote on the `thread-local` stack
+  /// RAII handle that keeps the `Zygote clone` on the `thread-local` stack
   /// for as long as we are alive.
   _zygote: ZygoteGuard,
   
@@ -469,8 +469,8 @@ pub struct FFIScope
 
 impl FFIScope
 {
-  /// Enters a new isolated FFI context: forks a fresh zygote clone and
-  /// prepares a scope guard. Returns an error if the global zygote has
+  /// Enters a new isolated FFI context: forks a fresh `Zygote clone` and
+  /// prepares a scope guard. Returns an error if the `Main zygote` has
   /// not been initialized or if the `fork` / `IPC` handshake fails.
   pub fn enter() -> Result<Self, FFIError>
   {

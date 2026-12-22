@@ -1,7 +1,7 @@
-//! Windows low layer for zygote clones.
+//! Windows low layer for `Zygote clone`s.
 //!
-//! `RtlCloneUserProcess` does CoW cloning: the clone gets a copy of the memory
-//! of `Main zygote` and an empty handle table. Everything the clone needs from
+//! `RtlCloneUserProcess` does CoW cloning: the `Zygote clone` gets a copy of the memory
+//! of the `Main zygote` and an empty handle table. Everything the `Zygote clone` needs from
 //! the OS (`CSRSS` connection, `IPC` channels) is therefore created again inside
 //! it — see `reconnectCsr` here and `cloneBootstrapLoop` in `ipc::windows`.
 // =================================================================================================
@@ -123,13 +123,13 @@ pub struct RtlUserProcessInformation
   /// Handle to the newly created process.
   pub processHandle: Handle,
 
-  /// Handle to the primary thread of the clone.
+  /// Handle to the primary thread of the `Zygote clone`.
   pub threadHandle: Handle,
 
-  /// Client id of the clone (process + thread).
+  /// Client id of the `Zygote clone` (process + thread).
   pub clientId: ClietnID,
 
-  /// Image information of the cloned process.
+  /// Image information of the `Zygote clone` process.
   pub imageInformation: SectionImageInformation
 }
 
@@ -276,7 +276,7 @@ unsafe extern "system"
   ) -> i32;
   
   /// Undocumented. Re-establishes the ALPC connection to `csrss.exe`. Lazy: if
-  /// `CsrInitOnceDone` is already set (which is always the case in a CoW clone,
+  /// `CsrInitOnceDone` is already set (which is always the case in a CoW `Zygote clone`,
   /// because the parent already went through `CsrpConnectToServer`), the call
   /// becomes a no-op. The whole `CSR` data block must be zeroed first.
   ///
@@ -340,13 +340,13 @@ pub fn waitProcess(pid: low::ProcessId) -> ()
   unsafe{ CloseHandle(process) };
 }
 
-/// Makes the `RNG` stream of a fresh clone differ from those of its siblings.
+/// Makes the `RNG` stream of a fresh `Zygote clone` differ from those of its siblings.
 ///
-/// A clone starts with a copy of the memory of `Main zygote`, and the `RNG`
-/// behind `Uuid::new_v4` (`ProcessPrng`) keeps its state there: clones taken
+/// A `Zygote clone` starts with a copy of the memory of the `Main zygote`, and the `RNG`
+/// behind `Uuid::new_v4` (`ProcessPrng`) keeps its state there: `Zygote clone`s taken
 /// from the same `Main zygote` then draw the same UUIDs, i.e. the same
 /// `ipc-channel` pipe names. Skipping a `PID`/`time` dependent amount of output
-/// puts every clone at its own place in the stream (up to `1 MiB`, well below a
+/// puts every `Zygote clone` at its own place in the stream (up to `1 MiB`, well below a
 /// millisecond).
 pub fn decorrelateRandom() -> ()
 {
@@ -410,13 +410,13 @@ pub fn closeHandle(h: Handle) -> ()
 /// Result of a successful `RtlCloneUserProcess` call.
 pub struct CloneResult
 {
-  /// `PID` of the newly created clone.
+  /// `PID` of the newly created `Zygote clone`.
   pub pid: low::ProcessId,
   
-  /// Handle to the clone process.
+  /// Handle to the `Zygote clone` process.
   pub processHandle: Handle,
   
-  /// Handle to the primary thread of the clone.
+  /// Handle to the primary thread of the `Zygote clone`.
   pub threadHandle: Handle
 }
 
@@ -426,10 +426,10 @@ pub fn cloneProcess() -> Result<CloneResult, i32>
   let mut info: RtlUserProcessInformation = unsafe{ std::mem::zeroed() };
   info.length = size_of::<RtlUserProcessInformation>() as u32;
 
-  // No `INHERIT_HANDLES` — keeps `Runtime`↔`Zygote` control pipes intact.
+  // No `INHERIT_HANDLES` — keeps `Runtime`↔`Main zygote` control pipes intact.
   //
   // No `CREATE_SUSPENDED` — some `Win32`/`CSRSS` init paths (filesystem APIs like `_stat64`)
-  // are incomplete when the clone starts suspended and is resumed later;
+  // are incomplete when the `Zygote clone` starts suspended and is resumed later;
   //
   // `ERROR_BROKEN_PIPE` (109) on the data pipe was the symptom.
   let flags: u32 = 0u32;
@@ -458,19 +458,19 @@ pub fn cloneProcess() -> Result<CloneResult, i32>
   })
 }
 
-/// Process handles of the most recent clones, kept open by `Main zygote`.
+/// Process handles of the most recent `Zygote clone`s, kept open by the `Main zygote`.
 ///
 /// A process object lives exactly as long as somebody holds a handle to it.
-/// Without this, a clone that dies right after `RtlCloneUserProcess` is gone
+/// Without this, a `Zygote clone` that dies right after `RtlCloneUserProcess` is gone
 /// before the `Runtime` can ask why (`OpenProcess` fails with
 /// `ERROR_INVALID_PARAMETER`); with it, `processExitCode` still has the answer.
 /// Handles are stored as `usize`: a raw pointer is not `Send`.
 static RecentCloneProcesses: Mutex<Vec<usize>> = Mutex::new(Vec::new());
 
-/// How many clone process handles `Main zygote` keeps.
+/// How many `Zygote clone` process handles the `Main zygote` keeps.
 const RecentCloneProcessesLimit: usize = 256;
 
-/// Called by `Main zygote` after a successful `cloneProcess()`.
+/// Called by the `Main zygote` after a successful `cloneProcess()`.
 ///
 /// The thread handle is closed at once; the process handle is kept (see
 /// [`RecentCloneProcesses`]) and only the oldest one is closed to make room.
@@ -501,17 +501,17 @@ pub fn closeCloneHandles(result: &CloneResult) -> ()
 // out immediately (lazy-init guard). The handle/heap/ports are stale (they
 // reference the parent's `CSR_PROCESS` on the `csrss.exe` side). Any `Win32` call
 // that does `CsrClientCallServer` (file APIs, `_stat64`, activation contexts,
-// console, etc.) then crashes the clone — observed as `ERROR_BROKEN_PIPE`
+// console, etc.) then crashes the `Zygote clone` — observed as `ERROR_BROKEN_PIPE`
 // (109) on the data pipe. `ucrt`-only paths (math, string) keep working
 // because they never touch `CSR`.
 //
 // Fix (cross-checked against `WINNIE`, `NDSS'21`, `forklib/fork.cpp`):
 //
-//   1. Resolve the address of the `CSR` data block in the healthy zygote,
-//      before the first clone. The address is cached in a static `OnceLock`;
+//   1. Resolve the address of the `CSR` data block in the healthy `Main zygote`,
+//      before the first `Zygote clone`. The address is cached in a static `OnceLock`;
 //      children inherit it through CoW for free.
 //
-//   2. In the clone: zero out the whole block — not just `CsrPortHandle` — so
+//   2. In the `Zygote clone`: zero out the whole block — not just `CsrPortHandle` — so
 //      `CsrInitOnceDone` goes back to 0 and `CsrClientConnectToServer` will run.
 //      Block size is hardcoded (`0x80` bytes, slightly larger than `WINNIE`'s
 //      `0x78` to accommodate newer Win11 builds where the layout may have

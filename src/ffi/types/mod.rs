@@ -46,18 +46,18 @@ pub(crate) enum Value
   ///
   /// The address is stored as `usize` rather than as a raw pointer — for two reasons:
   /// serialization through `bincode`/`serde` (raw pointers cannot do this)
-  /// and the fact that the owner of the memory is the C code on the zygote clone side,
+  /// and the fact that the owner of the memory is the C code on the `Zygote clone` side,
   /// not Rust.
   ///
   /// # Lifetime
   /// Valid strictly within the same `ffi!{}` block — that is, inside the same
-  /// zygote clone. The clone dies when leaving the block
+  /// `Zygote clone`. The `Zygote clone` dies when leaving the block
   /// ([`ZygoteGuard::drop`](crate::zygote::ZygoteGuard::drop) →
   /// [`killProcess`](crate::platform::low::killProcess)), and along with it dies the address
   /// space to which this address belonged.
   ///
   /// Using it outside the block is undefined behavior, not an `Err`:
-  /// a new clone is forked from the same parent zygote and often has
+  /// a new `Zygote clone` is forked from the same `Main zygote` and often has
   /// the same mapped address space, therefore at that address
   /// there may be unrelated memory instead of the expected crash.
   ///
@@ -85,7 +85,7 @@ pub(crate) enum Value
   /// Represents a Rust closure passed to C as a function pointer.
   ///
   /// The `u64` holds the unique ID used to locate the JIT-compiled trampoline 
-  /// inside the clone's callback registry.
+  /// inside the `Zygote clone`'s callback registry.
   Function(u64),
 
   // -----------------------------------------------------------------------------------------------

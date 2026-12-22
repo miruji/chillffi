@@ -1,7 +1,7 @@
 //! Platform layer.
 //!
 //! Currently exposes only [`ipc`], which abstracts the `IPC` between the
-//! `Runtime` and the `zygote` (Clone). Future platform-specific code
+//! `Runtime` and the `Main zygote` / `Zygote clone`. Future platform-specific code
 //! (file-system resolution, OS error mapping, ...) belongs here too.
 // =================================================================================================
 

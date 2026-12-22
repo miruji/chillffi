@@ -1,7 +1,7 @@
 
 // =================================================================================================
 
-/// Handle of a closure registered in the clone's callback registry.
+/// Handle of a closure registered in the `Zygote clone`'s callback registry.
 ///
 /// The `u64` is the registry ID — passed to C, it acts as a function pointer.
 ///

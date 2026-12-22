@@ -6,7 +6,7 @@ use crate::ffi::types::primitive::FfiPrimitive;
 // =================================================================================================
 
 /// The type-erased, dynamically callable form of a [`crate::callback!`] closure —
-/// what `decode` reconstructs inside the clone.
+/// what `decode` reconstructs inside the `Zygote clone`.
 pub struct ErasedCallable
 {
   /// Type-erased callable implementation.

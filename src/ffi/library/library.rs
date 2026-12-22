@@ -55,12 +55,12 @@ fn unregisterLibrary(id: usize) -> ()
 thread_local!{
   /// `errno` captured by the most recently completed request, if the request
   /// asked for it (see [`FFIRequest::Call`]/[`FFIRequest::CallPointer`]).
-  /// 
+  ///
   /// Overwritten by every `sendRawRequest` call, including non-Call ones —
   /// so it always reflects immediately after the last thing that ran,
   /// which is what a caller checking it right after a suspicious result wants.
   static LastErrno: std::cell::Cell<Option<i32>> = const {
-    std::cell::Cell::new(None) 
+    std::cell::Cell::new(None)
   };
 
   /// Windows only: `GetLastError`, captured under the same flag as `errno`.
@@ -101,10 +101,10 @@ pub(in crate::ffi) fn resolveReadErrno(perCall: Option<bool>) -> bool
 
 // =================================================================================================
 
-/// Sends a raw FFI request to the active zygote clone in the current thread's stack.
+/// Sends a raw FFI request to the active `Zygote clone` in the current thread's stack.
 pub(in crate::ffi) fn sendRawRequest(request: FFIRequest) -> Result<Value, FFIError>
 {
-  // Retrieve the most recently pushed active zygote 
+  // Retrieve the most recently pushed active `Zygote clone`
   // from the `thread-local` stack to execute the raw FFI request.
   ZygoteStack.with(|stack| {
     let mut mutStack: RefMut<Vec<ClonedZygote>> = stack.borrow_mut();
@@ -163,10 +163,10 @@ pub struct Library<'g>
 {
   /// Library identifier.
   libraryId: usize,
-  
+
   /// Path to the loaded library.
   libraryPath: String,
-  
+
   /// Phantom lifetime marker tying the handle to the scope it was loaded through.
   _scope: PhantomData<&'g ()>
 }
@@ -486,7 +486,7 @@ impl<'g> Library<'g>
   pub fn unload(self) -> Result<(), FFIError>
   {
     // Do nothing: at the end of the function self will be dropped,
-    // and the `Drop` implementation will be triggered, 
+    // and the `Drop` implementation will be triggered,
     // which will call `unregisterLibrary()` itself.
     Ok(())
   }

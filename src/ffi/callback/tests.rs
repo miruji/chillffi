@@ -11,7 +11,7 @@ use crate::platform::LibcPath;
 // ===============================================================================================
 
 /// Baseline: a closure with no captures at all round-trips through a
-/// real registration, over real `IPC`, into a real clone, and back — the
+/// real registration, over real `IPC`, into a real `Zygote clone`, and back — the
 /// degenerate (zero-sized) case of the bit-copy mechanism, exercised the
 /// same way a real caller would use it.
 #[test]
@@ -54,7 +54,7 @@ fn roundtrip() -> ()
 /// of prints.
 /// 
 /// `threshold` is captured automatically, and the comparator runs inside a
-/// real clone, so this proves it was actually serialized across, not just
+/// real `Zygote clone`, so this proves it was actually serialized across, not just
 /// visible by accident.
 #[test]
 fn externalCaptureReachesTheClone() -> ()
@@ -98,13 +98,13 @@ fn externalCaptureReachesTheClone() -> ()
 /// Requesting the wrong Args/Output must fail cleanly — checked by the
 /// target function itself before any state is decoded.
 ///
-/// Runs inside a real `ffi!` block, against a real clone, like the two
+/// Runs inside a real `ffi!` block, against a real `Zygote clone`, like the two
 /// tests above — nothing here stands in for `Scope`. `callback!(@sendable, ...)`
 /// is the exact same macro path as `callback!(scope, ...)` (the latter is
 /// defined as this plus registration — see `callback!`'s definition), it
 /// just stops one step short of shipping the bytes off, so the test can
 /// corrupt them first and feed them to `decode` — the very same function
-/// the clone calls when it receives a real registration.
+/// the `Zygote clone` calls when it receives a real registration.
 #[test]
 fn argsOutputMismatchIsCaught() -> ()
 {
@@ -132,7 +132,7 @@ fn argsOutputMismatchIsCaught() -> ()
 
 /// A resolved-but-wrong site (simulated by hand-corrupting the tag) must be
 /// caught by the target function itself, not silently produce garbage.
-/// Same shape as the test above — real `ffi!`, real clone, real registration
+/// Same shape as the test above — real `ffi!`, real `Zygote clone`, real registration
 /// path, `@sendable` only to get at the bytes to corrupt.
 #[test]
 fn siteTagMismatchIsCaught() -> ()
