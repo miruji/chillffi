@@ -129,7 +129,7 @@
 //! 3. Data and descriptors are transferred through a secure socket channel in
 //!    memory.
 //! 
-//! 4. In case of errors, the supervisor intercepts the worker crash and returns
+//! 4. In case of errors, the supervisor intercepts the `Zygote clone` crash and returns
 //!    the error to Rust, keeping your application stable.
 //!
 //! <div class="warning">
@@ -189,7 +189,7 @@ mod examplesPlatform
 
 // =================================================================================================
 
-mod worker;
+mod clone;
 mod zygote;
 pub use zygote::init;
 mod platform;

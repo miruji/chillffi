@@ -43,8 +43,8 @@ use super::{
 };
 use crate::ffi::errors::FFIError;
 use crate::platform::low;
-use crate::worker::executeFFI;
-use crate::worker::{takeLastErrno, takeLastOsError};
+use crate::clone::executeFFI;
+use crate::clone::{takeLastErrno, takeLastOsError};
 use fxhash::FxHashMap;
 use ipc_channel::ipc::{self, IpcOneShotServer, IpcReceiver, IpcSender};
 use libloading::Library;

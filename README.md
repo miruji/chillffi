@@ -189,7 +189,7 @@ This is also different from the WASM approach - because we preserve a true nativ
 1. Before your code starts running, a Zygote is created - it is an empty process for cloning itself and isolating FFI.
 2. When work with FFI is required - a copy is created from the zygote.
 3. Data and descriptors are transferred through a secure socket channel in memory.
-4. In case of errors, the supervisor intercepts the worker crash and returns the error to Rust, keeping your application stable.
+4. In case of errors, the supervisor intercepts the `Zygote clone` crash and returns the error to Rust, keeping your application stable.
 
 > [!IMPORTANT]
 >

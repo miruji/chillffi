@@ -931,7 +931,7 @@ pub fn executeFFI(
   }
 }
 
-/// Executes inside the forked `zygote` worker, not the `zygote` itself;
+/// Executes inside the forked `Zygote clone`, not the `zygote` itself;
 ///
 /// performs `dlopen` of a specific library and calls the function through `libffi`.
 fn executeCall(

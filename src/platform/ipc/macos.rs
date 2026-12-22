@@ -19,8 +19,8 @@ use super::{
   RuntimeSide as RuntimeSideTrait, ZygoteHandleBase
 };
 use crate::platform::low;
-use crate::worker::executeFFI;
-use crate::worker::takeLastErrno;
+use crate::clone::executeFFI;
+use crate::clone::takeLastErrno;
 use fxhash::FxHashMap;
 use ipc_channel::ipc::{self, IpcOneShotServer, IpcReceiver, IpcSender};
 use libloading::Library;
