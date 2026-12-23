@@ -1,6 +1,7 @@
 <img src="logo.svg" width="148" align="left" hspace="18" alt="chillffi logo">
 
 ### chillffi
+
 A Framework for Simple, Isolated, Dynamic FFI in Rust
 
 [![Crates.io](https://img.shields.io/crates/v/chillffi.svg)](https://crates.io/crates/chillffi)
@@ -21,12 +22,12 @@ keeping your main Rust application running.
 
 ### ✨ Features
 
-| Feature                                                    | Status                                                                              |
-|------------------------------------------------------------|-------------------------------------------------------------------------------------|
+| Feature                                                    | Status                                                                               |
+|------------------------------------------------------------|--------------------------------------------------------------------------------------|
 | Native FFI execution                                       | ✅ Not a VM, not large in size, and does not require large dependencies.             |
 | IPC                                                        | ✅ `ipc-channel` provides serialization and is implemented for different platforms.  |
 | Startup speed                                              | ✅ The Zygote model does not retain garbage and uses a fast `fork` for each FFI.     |
-| Multithreading and async                                   | ✅ Does not break with multithreading and async.                                     |
+| Multithreading and async                                   | ✅ Threads/async work; `Scope` is thread-bound.                                      |
 | [Crash isolation](examples/isolation/main.rs)              | ✅ A separate process for FFI that does not break your Runtime.                      |
 | [Scope](examples/simple/main.rs)                           | ✅ Scope for FFI execution areas (`ffi!`); so that they are short and do not escape. |
 | [Retained Scope](examples/retainedScope/main.rs)           | ✅ Temporary retention of the FFI scope for dynamic systems.                         |
@@ -59,11 +60,11 @@ You can also run them via:
 
 > [!IMPORTANT]
 >
-> Examples and tests require using the `autoInit` flag by default: `#[ctor]` runs
+> Examples and most tests require using the `autoInit` flag by default: `#[ctor]` runs
 > the `Main zygote` before the call to `main()`, so they do not require any additional explicit setup.
 >
-> The `--no-default-features` flag is not intended for them and you will get skips or an error.
-> This is done intentionally, because it is a narrower scenario than the usual one.
+> The `--no-default-features` run is a separate, narrower check for `noAutoInit`
+> tests. It does not run the full test suite.
 
 ---
 
@@ -73,10 +74,10 @@ Add the dependency to `Cargo.toml`.
 
 For details on build flags, see [CONTRIBUTING.md](CONTRIBUTING.md#-build-flags).
 
-| Platforms         | Status                                                  |
-|-------------------|---------------------------------------------------------|
-| Linux (glibc)     | ✅ Ubuntu 24.04 / 26.04 (x86_64 & ARM64) |
-| Linux (musl)      | ✅ Alpine 3.25 (x86_64 & ARM64)          |
+| Platforms         | Status                                                   |
+|-------------------|----------------------------------------------------------|
+| Linux (glibc)     | ✅ Ubuntu 24.04 / 26.04 (x86_64 & ARM64)                 |
+| Linux (musl)      | ✅ Alpine 3.25 (x86_64 & ARM64)                          |
 | macOS             | ✅ macOS 15 / 26 (Intel & Apple Silicon)                 |
 | Windows (MSVC)    | ✅ Windows Server 2025 (x86_64) and Windows 11 ARM       |
 | Windows (GNU)     | ❌ `libffi-sys` has no vendored build for this toolchain |

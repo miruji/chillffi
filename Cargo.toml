@@ -136,6 +136,15 @@ ipc-channel = {
 
 # ======================================================================================================================
 
+[dev-dependencies]
+
+tokio = { version = "1", features = ["rt", "rt-multi-thread"] }
+# Tests only: `async` scenarios (`FFIScope` across `.await`, `tokio::spawn`).
+# Not part of the library: a dev-dependency is built only for tests and
+# examples, never for `cargo build --release` and never for users of the crate.
+
+# ======================================================================================================================
+
 [features]
 
 default = ["autoInit"]

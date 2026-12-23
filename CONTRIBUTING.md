@@ -113,6 +113,9 @@ They are all located in the [src](./src) directory.
 
 You can run them using `cargo test`.
 
+The `--no-default-features` run is a separate, narrower check
+and does not run the full test suite.
+
 Keep this in mind when adding tests if necessary.
 
 ---

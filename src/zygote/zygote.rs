@@ -19,6 +19,7 @@ use parking_lot::{Mutex, MutexGuard};
 use std::cell::RefCell;
 use std::env;
 use std::io;
+use std::marker::PhantomData;
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::OnceLock;
@@ -203,7 +204,14 @@ thread_local! {
 }
 
 /// RAII guard of the active `Zygote clone` in the current thread's stack.
-pub struct ZygoteGuard;
+///
+/// Deliberately `!Send` and `!Sync`: the guard is bound to the thread that
+/// created it and is not intended to be shared between threads. The stack is
+/// `thread_local!`, and `drop` pops the stack of the thread it runs on.
+/// Moving the guard to another thread would pop that thread's own
+/// `Zygote clone` instead of the one it pushed, killing the wrong clone
+/// and leaving the original in the old thread's stack.
+pub struct ZygoteGuard(PhantomData<*const ()>);
 
 impl ZygoteGuard
 {
@@ -213,7 +221,7 @@ impl ZygoteGuard
     ZygoteStack.with(|stack| {
       stack.borrow_mut().push(zygote);
     });
-    Self
+    Self(PhantomData)
   }
 }
 

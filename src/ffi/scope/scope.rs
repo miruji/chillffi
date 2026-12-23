@@ -16,27 +16,27 @@ use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 // =================================================================================================
 
-/// Heavy stack or arena for temporary allocations within an [`crate::ffi!`] scope.
+/// Heavy stack or arena for temporary allocations within an [`crate::ffi!`] `scope`.
 pub struct HeavyStack
 {
-  /// Local path resolver for the current scope.
+  /// Local path resolver for the current `scope`.
   pathResolver: Option<PathResolver>,
   
-  /// Scope-level override for `errno` capture — see [`Scope::setReadErrno`].
-  /// `None` means no scope override, fall through to the global default.
+  /// `Scope`-level override for `errno` capture — see [`Scope::setReadErrno`].
+  /// `None` means no `scope` override, fall through to the global default.
   readErrno: Option<bool>
 }
 
 // =================================================================================================
 
-/// Internal machinery of the scope — not part of the public API.
+/// Internal machinery of the `scope` — not part of the public API.
 pub mod internal
 {
   use super::HeavyStack;
   use std::cell::UnsafeCell;
 
   /// Owner of [`HeavyStack`]. Created by the [`crate::ffi!`] macro once per block (only if
-  /// the user requested Scope), lives and dies strictly with this block.
+  /// the user requested `Scope`), lives and dies strictly with this block.
   ///
   /// Is not published directly — access only through [`Scope<'g>`](super::Scope).
   #[doc(hidden)]
@@ -72,8 +72,8 @@ thread_local!{
   static ScopeStack: RefCell<Vec<*const ScopeGuard>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Reads the innermost active scope's `errno`-capture override, if any was set
-/// via [`Scope::setReadErrno`]. `None` if there's no active scope, or none
+/// Reads the innermost active `scope`'s `errno`-capture override, if any was set
+/// via [`Scope::setReadErrno`]. `None` if there's no active `scope`, or none
 /// was set — same peek the `thread-local` stack shape as `resolveGlobal`,
 /// just scoped instead of global, and without needing a live `Scope<'g>` handle
 /// (used by [`crate::ffi::library::resolveReadErrno`] from `CallBuilder`, which
@@ -128,7 +128,7 @@ impl<'g> Scope<'g>
 
   // ===============================================================================================
 
-  /// Overrides `errno` capture for every call made through this scope.
+  /// Overrides `errno` capture for every call made through this `scope`.
   ///
   /// When enabled, the `errno` left by the call is read inside the `Zygote clone` right
   /// after it returns, and becomes available via [`Scope::lastErrno`].
@@ -152,7 +152,7 @@ impl<'g> Scope<'g>
   /// Loads a dynamic library and binds the handle to this scope — the same
   /// model as [`Scope::alloc`] / [`AllocatedMemory<'g>`].
   ///
-  /// Resolution order: this scope's local search path, then the global search path, 
+  /// Resolution order: this `scope`'s local search path, then the global search path, 
   /// then the raw path as given.
   pub fn load(&self, libraryPath: &str) -> Result<Library<'g>, FFIError>
   {
@@ -357,7 +357,7 @@ impl<'g> Scope<'g>
   }
 
   /// Shared implementation: resolves the effective `readErrno` flag (explicit
-  /// override, else scope, else global — same order as `CallBuilder::result`)
+  /// override, else `scope`, else global — same order as `CallBuilder::result`)
   /// and sends the request.
   fn callPointerImpl<T: FfiPrimitive>(
     &self,
@@ -427,7 +427,7 @@ impl<'g> Scope<'g>
 
 impl<'g> Drop for Scope<'g>
 {
-  /// Pops this scope from the `thread-local` `ScopeStack`.
+  /// Pops this `scope` from the `thread-local` `ScopeStack`.
   fn drop(&mut self) -> ()
   {
     ScopeStack.with(|s| { s.borrow_mut().pop() });
@@ -450,12 +450,15 @@ impl<'g> Drop for Scope<'g>
 /// construction it has been, because we are now at the end of the borrow).
 ///
 //  todo Requires consideration; this should theoretically not be possible:
-//   If you need to keep an allocation past the scope, extract its raw address
-//   via [`AllocatedMemory::address`] before the scope ends.
+//   If you need to keep an allocation past the `scope`, extract its raw address
+//   via [`AllocatedMemory::address`] before the `scope` ends.
 ///
 /// This is the non-macro entry point. It exists for use cases where the
 /// boundaries of the FFI block are not known at compile time — a JIT, an
 /// interpreter, or code generated from another language.
+///
+/// It is `!Send` and `!Sync`: the `Scope` is bound to the thread
+/// where it was created.
 pub struct FFIScope
 {
   /// RAII handle that keeps the `Zygote clone` on the `thread-local` stack
@@ -470,8 +473,10 @@ pub struct FFIScope
 impl FFIScope
 {
   /// Enters a new isolated FFI context: forks a fresh `Zygote clone` and
-  /// prepares a scope guard. Returns an error if the `Main zygote` has
+  /// prepares a `scope` guard. Returns an error if the `Main zygote` has
   /// not been initialized or if the `fork` / `IPC` handshake fails.
+  ///
+  /// The `scope` must be used and dropped on the thread where it was created.
   pub fn enter() -> Result<Self, FFIError>
   {
     let zygote: ClonedZygote = ClonedZygote::getMeClone()?;
@@ -494,8 +499,8 @@ impl FFIScope
 // =================================================================================================
 
 // todo
-//  In general, this is not entirely correct, scope is not used here. But protection that it is
-//  used only inside a scope should be present. Therefore, this should be fixed.
+//  In general, this is not entirely correct, `scope` is not used here. But protection that it is
+//  used only inside a `scope` should be present. Therefore, this should be fixed.
 
 /// Calls a raw function pointer through a [`Scope`].
 #[macro_export]
