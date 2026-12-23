@@ -1,9 +1,11 @@
 //! Windows low layer for `Zygote clone`s.
 //!
 //! `RtlCloneUserProcess` does CoW cloning: the `Zygote clone` gets a copy of the memory
-//! of the `Main zygote` and an empty handle table. Everything the `Zygote clone` needs from
-//! the OS (`CSRSS` connection, `IPC` channels) is therefore created again inside
-//! it — see `reconnectCsr` here and `cloneBootstrapLoop` in `ipc::windows`.
+//! of the `Main zygote` and an empty handle table.
+//! 
+//! Everything the `Zygote clone` needs from the OS (`CSRSS` connection, `IPC` channels)
+//! is therefore created again inside it — see `reconnectCsr` here and `cloneBootstrapLoop`
+//! in `ipc::windows`.
 // =================================================================================================
 use std::ffi::c_void;
 #[cfg(target_arch = "x86_64")]
@@ -54,7 +56,7 @@ pub const StatusProcessCloned: i32 = 0x00000129;
 
 /// `CLIENT_ID` (process + thread identifiers).
 #[repr(C)]
-pub struct ClietnID
+pub struct ClientID
 {
   /// Process handle / id.
   pub uniqueProcess: *mut c_void,
@@ -79,16 +81,16 @@ pub struct SectionImageInformation
   /// Initially committed stack size.
   pub CommittedStackSize: usize,
 
-  /// Subsystem type (GUI / CUI / …).
+  /// Subsystem type (`GUI` / `CUI` / …).
   pub SubSystemType: u32,
 
   /// Subsystem version (major/minor packed).
   pub SubSystemVersion: u32,
 
-  /// GP value for architectures that need it.
+  /// `GP` value for architectures that need it.
   pub GpValue: u32,
 
-  /// PE image characteristics flags.
+  /// `PE` image characteristics flags.
   pub ImageCharacteristics: u16,
 
   /// `DLL` characteristics flags.
@@ -109,7 +111,7 @@ pub struct SectionImageInformation
   /// Size of the image file on disk.
   pub ImageFileSize: u32,
 
-  /// PE checksum.
+  /// `PE` checksum.
   pub CheckSum: u32
 }
 
@@ -127,17 +129,21 @@ pub struct RtlUserProcessInformation
   pub threadHandle: Handle,
 
   /// Client id of the `Zygote clone` (process + thread).
-  pub clientId: ClietnID,
+  pub clientId: ClientID,
 
   /// Image information of the `Zygote clone` process.
   pub imageInformation: SectionImageInformation
 }
 
-/// `SYMBOL_INFO` (`dbghelp`). `SizeOfStruct` must be set to the size of the struct
-/// without the trailing `Name` array — `88` bytes on `x64`. We allocate a
-/// `2000-byte` Name buffer to be safe regardless of decoration length.
-/// Only used by the `x64 PDB` strategy; on `ARM64` the disasm path is the
-/// only one that compiles, so the struct is cfg-gated to avoid dead code.
+/// `SYMBOL_INFO` (`dbghelp`).
+/// 
+/// `SizeOfStruct` must be set to the size of the struct without the trailing `Name`
+/// array — `88` bytes on `x64`.
+/// 
+/// We allocate a `2000-byte` Name buffer to be safe regardless of decoration length.
+/// 
+/// Only used by the `x64 PDB` strategy; on `ARM64` only the `CsrGetProcessId`
+/// path compiles, so the struct is cfg-gated to avoid dead code.
 #[cfg(target_arch = "x86_64")]
 #[repr(C)]
 struct SymbolInfo
@@ -262,8 +268,10 @@ unsafe extern "system"
   fn ProcessPrng(data: *mut u8, length: usize) -> i32;
 }
 
-// Only needed for the `x64 PDB` strategy. On `ARM64` there's nothing to link
-// to (would just be dead symbols), so the whole block is cfg-gated.
+// Only needed for the `x64 PDB` strategy.
+// 
+// On `ARM64` there's nothing to link to (would just be dead symbols),
+// so the whole block is cfg-gated.
 #[cfg(target_arch = "x86_64")]
 #[link(name = "dbghelp")]
 unsafe extern "system"
@@ -290,16 +298,14 @@ unsafe extern "system"
     processInformation: *mut RtlUserProcessInformation
   ) -> i32;
   
-  /// Undocumented. Re-establishes the ALPC connection to `csrss.exe`. Lazy: if
-  /// `CsrInitOnceDone` is already set (which is always the case in a CoW `Zygote clone`,
-  /// because the parent already went through `CsrpConnectToServer`), the call
-  /// becomes a no-op. The whole `CSR` data block must be zeroed first.
+  /// Undocumented. Re-establishes the `ALPC` connection to `csrss.exe`.
+  /// 
+  /// Lazy: if `CsrInitOnceDone` is already set (which is always the case in a CoW
+  /// `Zygote clone`, because the parent already went through `CsrpConnectToServer`),
+  /// the call becomes a no-op. The whole `CSR` data block must be zeroed first.
   ///
-  /// Note on the signature: `ReactOS` documents `ConnectionInfoLength` as a
-  /// `PULONG` (in-out), but on `Win10 1809+` Microsoft reshaped the API so that
-  /// it is a plain `ULONG` value. We follow the Win10/11 shape used by `WINNIE`
-  /// (`NDSS'21`, `forklib/fork.cpp`), cross-checked by reverse-engineering
-  /// `ntdll!CsrClientConnectToServer`.
+  /// Signature note: `ConnectionInfoLength` is a plain `ULONG` value on `Win10 1809+`
+  /// (older builds took an in-out `PULONG`). We follow the `Win10/11` shape.
   fn CsrClientConnectToServer(
     objectDirectory: *const u16,
     serverId: u32,
@@ -308,16 +314,19 @@ unsafe extern "system"
     calledFromServer: *mut u8
   ) -> i32;
   
-  /// Undocumented. Registers the current thread with `CSRSS` (`CSR_THREAD`
-  /// allocation on the `csrss.exe` side). Without it, the first `Win32` call
-  /// that does `CsrClientCallServer` can blow up because the thread is unknown
-  /// to the subsystem.
+  /// Undocumented. Registers the current thread with `CSRSS`
+  /// (`CSR_THREAD` allocation on the `csrss.exe` side).
+  /// 
+  /// Without it, the first `Win32` call that does `CsrClientCallServer` can blow
+  /// up because the thread is unknown to the subsystem.
   fn RtlRegisterThreadWithCsrss() -> i32;
   
-  /// Exported on both x64 and `ARM64` (checked via `llvm-readobj --coff-exports`
-  /// on `ntdll` from `Win11 23H2 ARM64`). Best-effort fallback when the `CSR`
-  /// data block can't be located — the official counterpart to the manual
-  /// zero + `CsrClientConnectToServer` + `RtlRegisterThreadWithCsrss` dance.
+  /// Exported on both `x64` and `ARM64` (checked on `ntdll` from `Win11 23H2 ARM64`).
+  /// 
+  /// Best-effort fallback when the `CSR` data block can't be located —
+  /// the official counterpart to the manual zero + `CsrClientConnectToServer` +
+  /// `RtlRegisterThreadWithCsrss` dance.
+  /// 
   /// Treated as `NTSTATUS`: `success is >= 0`.
   fn RtlPrepareForProcessCloning() -> i32;
 }
@@ -359,10 +368,11 @@ pub fn waitProcess(pid: low::ProcessId) -> ()
 ///
 /// A `Zygote clone` starts with a copy of the memory of the `Main zygote`, and the `RNG`
 /// behind `Uuid::new_v4` (`ProcessPrng`) keeps its state there: `Zygote clone`s taken
-/// from the same `Main zygote` then draw the same UUIDs, i.e. the same
-/// `ipc-channel` pipe names. Skipping a `PID`/`time` dependent amount of output
-/// puts every `Zygote clone` at its own place in the stream (up to `1 MiB`, well below a
-/// millisecond).
+/// from the same `Main zygote` then draw the same `UUID`s, i.e. the same `ipc-channel`
+/// pipe names.
+/// 
+/// Skipping a `PID`/`time` dependent amount of output puts every `Zygote clone` at its
+/// own place in the stream (up to `1 MiB`, well below a millisecond).
 pub fn decorrelateRandom() -> ()
 {
   let nanos: u32 = SystemTime::now()
@@ -468,12 +478,13 @@ pub fn cloneProcess() -> Result<CloneResult, i32>
   // No `INHERIT_HANDLES` — keeps `Runtime`↔`Main zygote` control pipes intact.
   //
   // No `CREATE_SUSPENDED` — some `Win32`/`CSRSS` init paths (filesystem APIs like `_stat64`)
-  // are incomplete when the `Zygote clone` starts suspended and is resumed later;
+  // are incomplete when the `Zygote clone` starts suspended and is resumed later.
   //
   // `ERROR_BROKEN_PIPE` (109) on the data pipe was the symptom.
   let flags: u32 = 0u32;
 
-  let status: i32 = unsafe{
+  let status: i32 = unsafe
+  {
     RtlCloneUserProcess(
       flags,
       ptr::null_mut(),
@@ -544,7 +555,7 @@ pub fn closeCloneHandles(result: &CloneResult) -> ()
 // (109) on the data pipe. `ucrt`-only paths (math, string) keep working
 // because they never touch `CSR`.
 //
-// Fix (cross-checked against `WINNIE`, `NDSS'21`, `forklib/fork.cpp`):
+// Fix:
 //
 //   1. Resolve the address of the `CSR` data block in the healthy `Main zygote`,
 //      before the first `Zygote clone`. The address is cached in a static `OnceLock`;
@@ -552,9 +563,10 @@ pub fn closeCloneHandles(result: &CloneResult) -> ()
 //
 //   2. In the `Zygote clone`: zero out the whole block — not just `CsrPortHandle` — so
 //      `CsrInitOnceDone` goes back to 0 and `CsrClientConnectToServer` will run.
-//      Block size is hardcoded (`0x80` bytes, slightly larger than `WINNIE`'s
-//      `0x78` to accommodate newer Win11 builds where the layout may have
-//      grown). Over-zeroing is safe — bytes past the block are `.data` padding.
+//      Block size is hardcoded (`0x80` bytes, a margin over the `0x78` that
+//      public write-ups report for `Win10 1809`, to accommodate newer Win11
+//      builds where the layout may have grown). Over-zeroing is safe — bytes
+//      past the block are `.data` padding.
 //
 //   3. Call `CsrClientConnectToServer` twice:
 //        a) `BASESRV`  (`ServerId=1`), `ConnectionInfo` = `&kernelbase!CtrlRoutine`,
@@ -574,38 +586,38 @@ pub fn closeCloneHandles(result: &CloneResult) -> ()
 //     Works on `Win10/11 x64` where Microsoft still ships the symbol in the
 //     public `PDB`. Fails on Win11 `ARM64` where the symbol was stripped.
 //
-//   - Strategy 2 (disasm): parse the first 1-2 instructions of the
-//     exported `ntdll!CsrGetProcessId`. This function is just
-//     `return CsrProcessId;` so its first instruction loads the address of
-//     `CsrProcessId` (which sits at offset `+0x20` in the `CSR` data block).
-//     By disassembling the load we get the address without any `PDB`. Works
-//     on every architecture and doesn't need network access.
+//   - Strategy 2 (`CsrGetProcessId`): the exported `ntdll!CsrGetProcessId`
+//     is just `return CsrProcessId;`, so its machine code references the
+//     address of `CsrProcessId` (which sits at offset `+0x20` in the `CSR`
+//     data block). Reading the reference out of the code gives the address
+//     without any `PDB`. Works on every architecture and doesn't need
+//     network access.
 //
 // Notes:
 //   - `NotifyCsrssParent` (`CsrClientCallServer` with `BasepCreateProcess` from
-//     the parent) is optional per `WINNIE` — the child works without it.
+//     the parent) is optional — the child works without it.
 //   - The first `PDB` resolve pulls `ntdll.pdb` from `msdl` (or `_NT_SYMBOL_PATH`
 //     if set). In air-gapped `CI`, Strategy 2 still works.
 // =================================================================================================
 
-/// Hardcoded `CSR` data block size in `ntdll`. `WINNIE` (`NDSS'21`, `Win10 1809`)
-/// measured `0x78` bytes from `CsrServerApiRoutine` to `RtlpEnvironLookupTable`.
-/// We use `0x80` (128) as a safety margin for newer Win11 builds where the
+/// Hardcoded `CSR` data block size in `ntdll`. Public write-ups report `0x78`
+/// bytes from `CsrServerApiRoutine` to `RtlpEnvironLookupTable` on `Win10 1809`;
+/// `0x80` (128) is used as a safety margin for newer Win11 builds where the
 /// layout may have grown slightly. Over-zeroing past the block is safe —
 /// it lands in `.data`-section padding (zeros or uninitialised globals that
 /// are never read before being written by `ntdll` itself).
 ///
 /// Empirically verified working on:
 ///   - `Win10/11 x64` (via `PDB` base + this size)
-///   - `Win11 23H2 ARM64` (`build 22631.7584`, via `CsrGetProcessId` disasm;
-///     the `+0x20` offset between `CsrProcessId` and block base matches the
-///     `x64` layout exactly, so the same size is assumed to hold).
+///   - `Win11 23H2 ARM64` (`build 22631.7584`, via the `CsrGetProcessId`
+///     strategy; the `+0x20` offset between `CsrProcessId` and block base
+///     matches the `x64` layout exactly, so the same size is assumed to hold).
 const CsrBlockSize: usize = 0x80;
 
 /// Offset of `CsrProcessId` inside the `CSR` data block, relative to
-/// `CsrServerApiRoutine` (the block start). Used by Strategy 2 (disasm) to
-/// derive the block base from the address loaded by `CsrGetProcessId`.
-/// Layout (from `WINNIE` `gen_csrss_offsets.py` `.data` dump, `x64`):
+/// `CsrServerApiRoutine` (the block start). Used by Strategy 2 to derive
+/// the block base from the address referenced by the exported
+/// `CsrGetProcessId`. Layout (`x64`, from public write-ups):
 ///   `+0x00`  `CsrServerApiRoutine`          `8 bytes`
 ///   `+0x08`  `CsrClientProcess`             `1 byte`
 ///   `+0x09`  `CsrInitOnceDone`              `1 byte`
@@ -645,7 +657,7 @@ static CsrDataBlockAddress: std::sync::OnceLock<Option<CsrDataBlock>> =
 /// without a leading underscore for `x86`-decorated globals).
 ///
 /// `x64` only — on `ARM64` the public `PDB` doesn't carry `CsrServerApiRoutine`
-/// at all, so the whole path is compiled out and `resolveCsrBlockViaDisasm`
+/// at all, so the whole path is compiled out and `resolveCsrBlockViaExport`
 /// is used instead.
 #[cfg(target_arch = "x86_64")]
 unsafe fn lookupSymbol(process: Handle, names: &[&std::ffi::CStr]) -> Option<u64>
@@ -664,6 +676,7 @@ unsafe fn lookupSymbol(process: Handle, names: &[&std::ffi::CStr]) -> Option<u64
 }
 
 /// Resolve the address of `kernelbase!CtrlRoutine` via `GetProcAddress`.
+/// 
 /// Returns `NULL` if `kernelbase` is not loaded or the export is missing —
 /// `BASESRV` is tolerant of a `NULL` pointer in `ConnectionInfo`.
 unsafe fn resolveCtrlRoutine() -> *mut c_void
@@ -687,7 +700,7 @@ unsafe fn resolveCsrBlockViaPdb() -> Option<CsrDataBlock>
 
   // If `_NT_SYMBOL_PATH` is already set, let `dbghelp` read it; otherwise
   // build a default cache + `msdl` path so first-run `CI` also works.
-  let searchPath: Option<Vec<u16>> = 
+  let searchPath: Option<Vec<u16>> =
     if std::env::var("_NT_SYMBOL_PATH").is_ok() {
       None
     } else {
@@ -697,8 +710,7 @@ unsafe fn resolveCsrBlockViaPdb() -> Option<CsrDataBlock>
           "srv*{}*https://msdl.microsoft.com/download/symbols\0",
           cache.display()
         )
-          .encode_utf16()
-          .collect()
+        .encode_utf16().collect()
       )
     };
   let searchPathPtr: *const u16 = searchPath.as_ref().map_or(ptr::null(), |v| v.as_ptr());
@@ -712,7 +724,8 @@ unsafe fn resolveCsrBlockViaPdb() -> Option<CsrDataBlock>
     return None;
   }
 
-  let csrBegin: Option<u64> = unsafe{
+  let csrBegin: Option<u64> = unsafe
+  {
     lookupSymbol(process, &[
       c"ntdll!CsrServerApiRoutine",
       c"CsrServerApiRoutine",
@@ -721,7 +734,8 @@ unsafe fn resolveCsrBlockViaPdb() -> Option<CsrDataBlock>
   };
   unsafe{ SymCleanup(process) };
 
-  let Some(begin) = csrBegin else {
+  let Some(begin) = csrBegin else
+  {
     eprintln!("[csr] PDB: CsrServerApiRoutine not found in any decoration");
     return None;
   };
@@ -741,29 +755,29 @@ unsafe fn resolveCsrBlockViaPdb() -> Option<CsrDataBlock>
   })
 }
 
-/// Strategy 2: disassemble the exported `ntdll!CsrGetProcessId` to find
-/// the address of `CsrProcessId` (which sits inside the `CSR` data block at
-/// offset `+0x20`), then subtract the offset to get the block base. Works
-/// without any `PDB` / network access on any architecture.
-unsafe fn resolveCsrBlockViaDisasm() -> Option<CsrDataBlock>
+/// Strategy 2: read the machine code of the exported `ntdll!CsrGetProcessId` to find
+/// the address of `CsrProcessId` (which sits inside the `CSR` data block at offset `+0x20`),
+/// then subtract the offset to get the block base. Works without any `PDB` / network access
+/// on any architecture.
+unsafe fn resolveCsrBlockViaExport() -> Option<CsrDataBlock>
 {
   let ntdll: Handle = unsafe{ GetModuleHandleA(c"ntdll.dll".as_ptr().cast()) };
   if ntdll.is_null() {
-    eprintln!("[csr] disasm: ntdll not loaded");
+    eprintln!("[csr] export: ntdll not loaded");
     return None;
   }
   let fnAddr: usize = unsafe{ GetProcAddress(ntdll, c"CsrGetProcessId".as_ptr().cast()) } as usize;
   if fnAddr == 0 {
-    eprintln!("[csr] disasm: CsrGetProcessId not exported");
+    eprintln!("[csr] export: CsrGetProcessId not exported");
     return None;
   }
 
-  let csrProcessIdAddr: usize = unsafe{ decodeCsrProcessIdLoad(fnAddr) }?;
+  let csrProcessIdAddr: usize = unsafe{ getCsrProcessIdAddress(fnAddr) }?;
   let base: usize = csrProcessIdAddr.checked_sub(CsrProcessIdOffset)?;
   let ctrlRoutine: *mut c_void = unsafe{ resolveCtrlRoutine() };
 
   eprintln!(
-    "[csr] disasm: CsrGetProcessId={:#x} CsrProcessId={:#x} base={:#x} size={} ctrl_routine={:p}",
+    "[csr] export: CsrGetProcessId={:#x} CsrProcessId={:#x} base={:#x} size={} ctrl_routine={:p}",
     fnAddr,
     csrProcessIdAddr,
     base,
@@ -778,31 +792,52 @@ unsafe fn resolveCsrBlockViaDisasm() -> Option<CsrDataBlock>
   })
 }
 
-/// Parse the first instruction(s) of `CsrGetProcessId` to extract the
-/// address of `CsrProcessId`. Architecture-specific.
-unsafe fn decodeCsrProcessIdLoad(fn_addr: usize) -> Option<usize>
+/// Gets the address of `CsrProcessId` out of the machine code of the exported
+/// `CsrGetProcessId`. Architecture-specific.
+///
+/// The work happens in two steps: first the bytes that carry the reference are located,
+/// then those bytes are parsed and validated.
+///
+/// - On `x64` the reference sits at fixed offsets from `fnAddr`, so the bytes are simply
+///   read there and the opcode is only checked as a guard.
+///
+/// - On `ARM64` the prologue is not fixed, so a window of code words is scanned and the
+///   `adrp` + `ldr` pair is selected by opcode masks.
+///
+/// The located bytes are then parsed (`disp32` on `x64`, `imm21` and `imm12` on `ARM64`)
+/// and checked: anything that does not match the expected pattern is rejected instead
+/// of being interpreted, so the function reports "not found" rather than returning
+/// a wrong address.
+///
+/// This is not disassembly. No instruction stream is decoded, no instruction boundaries
+/// are determined, no mnemonics are produced — there is nothing to follow control flow
+/// through. A single known pattern is located in raw bytes and read as plain data,
+/// exactly like picking a value out of a binary file by its offset.
+unsafe fn getCsrProcessIdAddress(fnAddr: usize) -> Option<usize>
 {
   #[cfg(target_arch = "x86_64")]
   {
-    // `x64`: `CsrGetProcessId` is literally
-    //   mov  eax, dword ptr [rip + disp32]   ; 8B 05 disp32
-    //   ret                                  ; C3
-    // The address of `CsrProcessId` = (`fn_addr` + 6) + `sign_extend(disp32)`.
-    let bytes: &[u8] = unsafe { std::slice::from_raw_parts(fn_addr as *const u8, 8) };
+    // `x64`: `CsrGetProcessId` is a single `rip`-relative load of
+    // `CsrProcessId` into `eax` — `8B 05 disp32`, followed by `C3` (`ret`).
+    //
+    // The address of `CsrProcessId` = (`fnAddr` + 6) + `sign_extend(disp32)`.
+    //
+    let bytes: &[u8] = unsafe { std::slice::from_raw_parts(fnAddr as *const u8, 8) };
     if bytes[0] != 0x8B || bytes[1] != 0x05 {
       eprintln!(
-        "[csr] disasm x64: expected `mov eax, [rip+disp32]` (8B 05 ..), got {:02x} {:02x}",
+        "[csr] export x64: expected the `CsrProcessId` load (8B 05 ..), got {:02x} {:02x}",
         bytes[0], bytes[1]
       );
       return None;
     }
     let disp: i32 = i32::from_le_bytes([bytes[2], bytes[3], bytes[4], bytes[5]]);
-    Some(fn_addr.wrapping_add(6).wrapping_add(disp as usize))
+    Some(fnAddr.wrapping_add(6).wrapping_add(disp as usize))
   }
 
   #[cfg(target_arch = "aarch64")]
   {
-    // `ARM64` `CsrGetProcessId` on `Win11` looks like:
+    // `ARM64` `CsrGetProcessId` on `Win11` returns `CsrProcessId` through an
+    // `adrp` + `ldr` pair:
     //   adrp x8, flag_page
     //   ldrb w8, [x8, #flag_off]     ; some byte flag
     //   cmp  w8, #0
@@ -812,23 +847,24 @@ unsafe fn decodeCsrProcessIdLoad(fn_addr: usize) -> Option<usize>
     //   ret
     // The relevant pair is the `SECOND` `adrp`+`ldr` (a real `32/64-bit`
     // unsigned-offset load), not the leading `adrp`+`ldrb`. Scan a window
-    // of instructions for that pair; skip byte/halfword loads by matching
+    // of code words for that pair; skip byte/halfword loads by matching
     // only LDR (W or X) opcodes.
     //
-    // Scan window: 32 instructions covers a hefty prologue (stack
+    // Scan window: 32 code words cover a hefty prologue (stack
     // protector, /GS, Spectre v2 mitigations, BTI landing pad) plus the
-    // ~6-instruction body we actually need. Bumping this has no cost.
-    let insts: &[u32] = unsafe{ std::slice::from_raw_parts(fn_addr as *const u32, 32) };
+    // body we actually need. Bumping this has no cost.
+    //
+    let words: &[u32] = unsafe{ std::slice::from_raw_parts(fnAddr as *const u32, 32) };
     eprintln!(
-      "[csr] disasm ARM64: insts = {:08x} {:08x} {:08x} {:08x} {:08x} {:08x} {:08x} {:08x}",
-      insts[0], insts[1], insts[2], insts[3],
-      insts[4], insts[5], insts[6], insts[7]
+      "[csr] export ARM64: words = {:08x} {:08x} {:08x} {:08x} {:08x} {:08x} {:08x} {:08x}",
+      words[0], words[1], words[2], words[3],
+      words[4], words[5], words[6], words[7]
     );
 
-    for i in 0..(insts.len() - 1) 
+    for i in 0..(words.len() - 1)
     {
-      let a: u32 = insts[i];
-      let l: u32 = insts[i+1];
+      let a: u32 = words[i];
+      let l: u32 = words[i+1];
 
       // adrp xD: bits[31:24] = 1001_0000 and bits[28:24] = 10000.
       if (a & 0x9F000000) != 0x90000000 {
@@ -857,38 +893,42 @@ unsafe fn decodeCsrProcessIdLoad(fn_addr: usize) -> Option<usize>
       if imm21 & (1u64 << 20) != 0 {
         imm21 |= !0u64 << 21;
       }
-      let pageAddr: usize = (fn_addr & !0xFFFusize).wrapping_add((imm21 << 12) as usize);
+      let pageAddr: usize = (fnAddr & !0xFFFusize).wrapping_add((imm21 << 12) as usize);
       let imm12: usize = ((l >> 10) & 0xFFF) as usize;
       let addr: usize = pageAddr.wrapping_add(imm12 * scale);
 
       eprintln!(
-        "[csr] disasm ARM64: matched adrp@{} + ldr@{} -> {:#x} (scale {})",
+        "[csr] export ARM64: matched adrp@{} + ldr@{} -> {:#x} (scale {})",
         i, i + 1, addr, scale
       );
       return Some(addr);
     }
 
-    eprintln!("[csr] disasm ARM64: no adrp+ldr (32/64-bit) pair found");
+    eprintln!("[csr] export ARM64: no adrp+ldr (32/64-bit) pair found");
     None
   }
 
   #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
   {
-    let _ = fn_addr;
-    eprintln!("[csr] disasm: not implemented for this architecture");
+    let _: usize = fnAddr;
+    eprintln!("[csr] export: not implemented for this architecture");
     None
   }
 }
 
-/// Locates the `CSR` data block (`PDB` or disassembly) and caches it.
-pub fn resolveCsrPortHandle() -> ()
+/// Locates the `CSR` data block (`PDB` or the exported `CsrGetProcessId`) and caches it.
+pub fn resolveCsrDataBlock() -> ()
 {
   CsrDataBlockAddress.get_or_init(|| {
-    // Strategy 1: `PDB` symbol lookup. Only worth trying on x64 — on `Win11`
-    // `ARM64` `CsrServerApiRoutine` is not exported and the public `PDB`
-    // doesn't carry it under any decoration, so `SymFromName` always fails
-    // after a wasted network round-trip to `msdl`. Skipped entirely there
-    // (see the cfg on `resolveCsrBlockViaPdb` and the `dbghelp` block).
+    // Strategy 1: `PDB` symbol lookup.
+    // 
+    // Only worth trying on `x64` — on `Win11` `ARM64` `CsrServerApiRoutine` is
+    // not exported and the public `PDB` doesn't carry it under any decoration,
+    // so `SymFromName` always fails after a wasted network round-trip to `msdl`.
+    // 
+    // Skipped entirely there (see the cfg on `resolveCsrBlockViaPdb` and
+    // the `dbghelp` block).
+    //
     #[cfg(target_arch = "x86_64")]
     {
       if let Some(block) = unsafe{ resolveCsrBlockViaPdb() } {
@@ -896,9 +936,11 @@ pub fn resolveCsrPortHandle() -> ()
       }
     }
 
-    // Strategy 2: disassemble `CsrGetProcessId`. Works on `ARM64` `Win11` and
-    // any other build where `PDB` symbols are unavailable.
-    if let Some(block) = unsafe{ resolveCsrBlockViaDisasm() } {
+    // Strategy 2: derive the base from the exported `CsrGetProcessId`.
+    // 
+    // Works on `ARM64` `Win11` and any other build where `PDB` symbols are unavailable.
+    //
+    if let Some(block) = unsafe{ resolveCsrBlockViaExport() } {
       return Some(block);
     }
 
@@ -918,15 +960,20 @@ pub fn resolveCsrPortHandle() -> ()
 /// that failed helps diagnosing version-specific issues.
 pub fn reconnectCsr() -> bool
 {
-  let block: CsrDataBlock = match CsrDataBlockAddress.get() {
+  let block: CsrDataBlock = match CsrDataBlockAddress.get()
+  {
     Some(Some(b)) => *b,
-    _ => {
-      // Fallback: on `ARM64` Win11 neither `dbghelp` nor disassembly could
-      // locate the `CSR` data block. `ntdll` exports `RtlPrepareForProcessCloning`
-      // — the official counterpart to the manual `CSR` fixup. Call it
-      // best-effort and report the `NTSTATUS`. If it hangs (as it may, if
-      // it internally touches the still-broken `CSR` port), the caller will
-      // see it never return — same failure mode as before this fallback.
+    _ =>
+    {
+      // Fallback: neither the `PDB` nor the exported `CsrGetProcessId`
+      // located the `CSR` data block.
+      // 
+      // `ntdll` exports `RtlPrepareForProcessCloning` — the official counterpart
+      // to the manual `CSR` fixup. Call it best-effort and report the `NTSTATUS`.
+      // 
+      // If it hangs (as it may, if it internally touches the still-broken `CSR` port),
+      // the caller will see it never return — same failure mode as before this fallback.
+      //
       eprintln!("[csr] block unresolved; trying RtlPrepareForProcessCloning");
       let status: i32 = unsafe{ RtlPrepareForProcessCloning() };
       eprintln!(
@@ -938,15 +985,16 @@ pub fn reconnectCsr() -> bool
   };
 
   // Step 1: zero the entire `CSR` data block so `CsrInitOnceDone` goes back to `0`.
-  unsafe{
-    ptr::write_bytes(block.base as *mut u8, 0, block.size);
-  }
+  unsafe{ ptr::write_bytes(block.base as *mut u8, 0, block.size); }
 
   // Step 2: build the per-session object directory `\Sessions\{sid}\Windows`.
+  //
   // `CSRSS` is session-local; using `\Windows` connects to session 0 (services)
   // and any subsequent `Win32` call in an interactive session will fail.
+  //
   let mut sessionId: u32 = 0;
-  if unsafe{ ProcessIdToSessionId(currentProcessId(), &mut sessionId) } == 0 {
+  if unsafe{ ProcessIdToSessionId(currentProcessId(), &mut sessionId) } == 0
+  {
     eprintln!(
       "[csr] ProcessIdToSessionId failed: {}",
       unsafe{ GetLastError() }
@@ -958,12 +1006,15 @@ pub fn reconnectCsr() -> bool
       .encode_utf16()
       .collect();
 
-  // Step 3a: connect to `BASESRV` (`ServerId=1`). `ConnectionInfo` is the address
-  // of `kernelbase!CtrlRoutine` (`8 bytes` on `x64`) — passed verbatim, no capture
-  // buffer.
+  // Step 3a: connect to `BASESRV` (`ServerId=1`).
+  // 
+  // `ConnectionInfo` is the address of `kernelbase!CtrlRoutine`
+  // (`8 bytes` on `x64`) — passed verbatim, no capture buffer.
+  //
   let mut baseSrvInfo: *mut c_void = block.ctrlRoutine as *mut c_void;
   let mut calledFromServer: u8 = 0;
-  let status1: i32 = unsafe{
+  let status1: i32 = unsafe
+  {
     CsrClientConnectToServer(
       objectDirectory.as_ptr(),
       1,
@@ -972,7 +1023,8 @@ pub fn reconnectCsr() -> bool
       &mut calledFromServer
     )
   };
-  if status1 < 0 {
+  if status1 < 0
+  {
     eprintln!(
       "[csr] CsrClientConnectToServer(BASESRV) failed: ntstatus={:#x}",
       status1
@@ -980,11 +1032,14 @@ pub fn reconnectCsr() -> bool
     return false;
   }
 
-  // Step 3b: connect to `USERSRV` (`ServerId=3`). `ConnectionInfo` is a zeroed
-  // `0x240-byte` buffer (matches what `kernel32!BasepConnect` does on first
-  // connect — `WINNIE` `fork.cpp` uses the same shape).
+  // Step 3b: connect to `USERSRV` (`ServerId=3`).
+  // 
+  // `ConnectionInfo` is a zeroed `0x240-byte` buffer
+  // (matches what `kernel32!BasepConnect` does on first connect).
+  //
   let mut userSrvInfo: [u8; 576] = [0u8; 0x240];
-  let status2: i32 = unsafe{
+  let status2: i32 = unsafe
+  {
     CsrClientConnectToServer(
       objectDirectory.as_ptr(),
       3,
@@ -993,7 +1048,8 @@ pub fn reconnectCsr() -> bool
       &mut calledFromServer
     )
   };
-  if status2 < 0 {
+  if status2 < 0
+  {
     eprintln!(
       "[csr] CsrClientConnectToServer(USERSRV) failed: ntstatus={:#x}",
       status2
@@ -1001,10 +1057,13 @@ pub fn reconnectCsr() -> bool
     return false;
   }
 
-  // Step 4: register the current thread with `CSRSS`. This is the piece that
-  // was completely missing from the first attempt.
+  // Step 4: register the current thread with `CSRSS`.
+  // 
+  // This is the piece that was completely missing from the first attempt.
+  //
   let status3: i32 = unsafe{ RtlRegisterThreadWithCsrss() };
-  if status3 < 0 {
+  if status3 < 0
+  {
     eprintln!(
       "[csr] RtlRegisterThreadWithCsrss failed: ntstatus={:#x}",
       status3
@@ -1028,16 +1087,20 @@ pub fn reconnectCsr() -> bool
 pub fn moduleBase() -> usize
 {
   let mut module: Handle = ptr::null_mut();
-  let found: i32 = unsafe{
+  
+  let found: i32 = unsafe
+  {
     GetModuleHandleExW(
       ModuleHandleFromAddress,
       moduleBase as *const () as *const u16,
       &mut module
     )
   };
+  
   if found == 0 {
     return 0;
   }
+  
   module as usize
 }
 
@@ -1073,7 +1136,8 @@ pub fn allocate(length: usize) -> *mut c_void
 /// Allocates `length` bytes with the requested alignment.
 pub fn allocateAligned(length: usize, alignment: usize) -> Result<*mut c_void, String>
 {
-  if alignment <= MallocAlignment {
+  if alignment <= MallocAlignment
+  {
     let pointer: *mut c_void = unsafe{ libc::malloc(length) };
     if pointer.is_null() {
       return Err(format!("malloc failed for {} bytes", length));
@@ -1082,7 +1146,8 @@ pub fn allocateAligned(length: usize, alignment: usize) -> Result<*mut c_void, S
   }
 
   let pointer: *mut c_void = unsafe{ libc::aligned_malloc(length, alignment) };
-  if pointer.is_null() {
+  if pointer.is_null()
+  {
     return Err(format!(
       "_aligned_malloc failed for {} bytes at alignment {}",
       length, alignment
@@ -1099,6 +1164,7 @@ pub fn deallocate(pointer: *mut c_void) -> ()
 {
   let wasAligned: bool =
     AlignedAllocations.with(|set| set.borrow_mut().remove(&(pointer as usize)));
+  
   if wasAligned {
     unsafe{ libc::aligned_free(pointer) };
   } else {
