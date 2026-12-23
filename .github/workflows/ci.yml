@@ -49,9 +49,12 @@ jobs:
         with:
           cache-on-failure: true # Always do it.
       
-      # 
-      - name: Clippy
+      #
+      - name: Clippy (default features)
         run: cargo clippy --all-targets -- -D warnings
+        
+      - name: Clippy (no default features)
+        run: cargo clippy --no-default-features --all-targets -- -D warnings
       
       #
       - name: Docs
@@ -60,8 +63,11 @@ jobs:
           RUSTDOCFLAGS: -D warnings
       
       # Build and compatibility check.
-      - name: Run tests
+      - name: Run tests (default features)
         run: cargo test
+        
+      - name: Run tests (no default features)
+        run: cargo test --no-default-features
       
       # Examples check.
       - name: Run examples
@@ -104,8 +110,11 @@ jobs:
           docker exec alpine rustup component add clippy
       
       #
-      - name: Clippy
+      - name: Clippy (default features)
         run: docker exec alpine cargo clippy --all-targets -- -D warnings
+        
+      - name: Clippy (no default features)
+        run: docker exec alpine cargo clippy --no-default-features --all-targets -- -D warnings
       
       #
       - name: Docs
@@ -114,8 +123,11 @@ jobs:
           RUSTDOCFLAGS: -D warnings
       
       # Build and compatibility check.
-      - name: Run tests
+      - name: Run tests (default features)
         run: docker exec alpine cargo test
+        
+      - name: Run tests (no default features)
+        run: docker exec alpine cargo test --no-default-features
       
       # Examples check.
       - name: Run examples

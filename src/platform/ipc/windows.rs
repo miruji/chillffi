@@ -50,7 +50,7 @@ use ipc_channel::ipc::{self, IpcOneShotServer, IpcReceiver, IpcSender};
 use libloading::Library;
 use serde::{Deserialize, Serialize};
 use std::io;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
@@ -201,11 +201,8 @@ impl TransportTrait for Transport
 
     //
     let mut command: Command = crate::zygote::zygoteCommand(&serverName)?;
-    let process: Child = command
-      .stdin(Stdio::null())
-      .stdout(Stdio::inherit())
-      .stderr(Stdio::inherit())
-      .spawn()?;
+    // Waits until the `Main zygote` is ready; fails if it exits first.
+    let process: Child = super::spawnZygoteProcess(&mut command)?;
 
     // the `Main zygote` connects, sends `BootstrapToRuntime { commandTx, replyRx }`.
     let (_rx, bootstrap): (
@@ -556,6 +553,9 @@ fn zygoteLoop(serverName: String) -> !
     std::process::exit(1);
   }
   drop(bootstrapTx);
+
+  // Reports to the `Runtime` that the `Main zygote` is ready.
+  low::signalMainZygoteReady();
 
   loop
   {

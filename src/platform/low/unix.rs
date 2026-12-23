@@ -18,6 +18,26 @@ pub fn killProcess(pid: low::ProcessId) -> ()
   unsafe{ libc::kill(pid as libc::pid_t, libc::SIGKILL); }
 }
 
+/// Reports to the `Runtime` that the `Main zygote` is ready.
+///
+/// Writes one byte into `stdin`, the write end of the readiness pipe, then
+/// replaces `stdin` with `/dev/null`, which closes the pipe end.
+pub fn signalMainZygoteReady() -> ()
+{
+  use std::fs::File;
+  use std::io::Write;
+  use std::mem::ManuallyDrop;
+  use std::os::fd::{AsRawFd, FromRawFd};
+
+  // The descriptor is replaced by `dup2` below, not closed by a drop.
+  let mut pipe: ManuallyDrop<File> = ManuallyDrop::new(unsafe{ File::from_raw_fd(0) });
+  let _ = pipe.write_all(&[1]);
+
+  if let Ok(null) = File::open("/dev/null") {
+    unsafe{ libc::dup2(null.as_raw_fd(), 0); }
+  }
+}
+
 /// Blocks until the process terminates.
 pub fn waitProcess(pid: low::ProcessId) -> ()
 {

@@ -232,6 +232,21 @@ unsafe extern "system"
 
   /// Retrieves the exit code of a process.
   fn GetExitCodeProcess(process: Handle, exitCode: *mut u32) -> i32;
+
+  /// Retrieves a standard handle (`stdin`, `stdout` or `stderr`).
+  fn GetStdHandle(stdHandle: u32) -> Handle;
+
+  /// Replaces a standard handle.
+  fn SetStdHandle(stdHandle: u32, handle: Handle) -> i32;
+
+  /// Writes bytes to a file or pipe handle.
+  fn WriteFile(
+    file: Handle,
+    buffer: *const u8,
+    bytesToWrite: u32,
+    bytesWritten: *mut u32,
+    overlapped: *mut c_void
+  ) -> i32;
   
   /// Returns a pseudo-handle to the current process;
   /// 
@@ -395,6 +410,30 @@ pub fn reattachConsole() -> ()
 pub fn currentProcessId() -> u32
 {
   unsafe{ GetCurrentProcessId() }
+}
+
+/// `STD_INPUT_HANDLE`, i.e. `(DWORD)-10`.
+const StdInputHandle: u32 = 0xFFFF_FFF6;
+
+/// Reports to the `Runtime` that the `Main zygote` is ready.
+///
+/// Writes one byte into `stdin`, the write end of the readiness pipe, then
+/// removes the handle from the process and closes it.
+pub fn signalMainZygoteReady() -> ()
+{
+  let pipe: Handle = unsafe{ GetStdHandle(StdInputHandle) };
+  if pipe.is_null() || pipe as isize == -1 {
+    return;
+  }
+
+  let byte: u8 = 1;
+  let mut written: u32 = 0;
+  unsafe
+  {
+    WriteFile(pipe, &byte, 1, &mut written, ptr::null_mut());
+    SetStdHandle(StdInputHandle, ptr::null_mut());
+  }
+  closeHandle(pipe);
 }
 
 /// Closes a handle if it is non-null and not `INVALID_HANDLE_VALUE`.

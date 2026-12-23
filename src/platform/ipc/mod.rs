@@ -11,8 +11,8 @@ use crate::ffi::types::{Type, Value};
 use fxhash::FxHashMap;
 use libloading::Library;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
-use std::io;
-use std::process::Child;
+use std::io::{self, Read};
+use std::process::{Child, Command, Stdio};
 // =================================================================================================
 
 #[cfg(target_os = "linux")]
@@ -59,6 +59,55 @@ pub type Bootstrap = WindowsBootstrap;
 /// ([`crate::zygote::dropZygoteMarker`]), so the processes a `Zygote clone` spawns do
 /// not inherit it.
 pub const ZygoteEnv: &str = "ChillffiZygote";
+
+// =================================================================================================
+
+/// Spawns the `Main zygote` and waits until it is ready.
+///
+/// Readiness is one byte in a pipe whose write end is the `stdin` of the
+/// `Main zygote`. If the `Main zygote` exits before that, the `read` ends with
+/// `EOF` and an error is returned.
+///
+/// A process that stays alive and does not report is not detected.
+pub fn spawnZygoteProcess(command: &mut Command) -> io::Result<Child>
+{
+  use std::io::{PipeReader, PipeWriter};
+  use std::process::{ExitStatus};
+  
+  let (mut readiness, writeEnd): (PipeReader, PipeWriter) = io::pipe()?;
+
+  let mut process: Child = command
+    .stdin(Stdio::from(writeEnd))
+    .stdout(Stdio::inherit())
+    .stderr(Stdio::inherit())
+    .spawn()?;
+
+  // Releases the write end still held by `command`.
+  command.stdin(Stdio::null());
+
+  let mut ready: [u8; 1] = [0u8; 1];
+  loop
+  {
+    match readiness.read(&mut ready)
+    {
+      Ok(1) => return Ok(process),
+      Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+      _ => break
+    }
+  }
+
+  // Kills the process and collects its exit status.
+  let _: io::Result<()> = process.kill();
+  let status: ExitStatus = process.wait()?;
+  let args: Vec<_> = command.get_args().collect();
+  Err(io::Error::other(format!(
+    "`Main zygote` exited before it was ready ({status}): {:?} {:?}. The \
+     command must start a process that runs `chillffi::init` (it is given \
+     the server name in the `{ZygoteEnv}` env variable)",
+    command.get_program(),
+    args
+  )))
+}
 
 // =================================================================================================
 
